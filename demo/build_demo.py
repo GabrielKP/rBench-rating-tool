@@ -27,7 +27,8 @@ ITEM_ID = "bench__narraters-pieman-matching__pieman__sub-P1"
 
 DEMO_BANNER = """
     <div class="rbench-demo-banner">
-        <span><b>Demo of the rBench rating tool:</b> ratings are kept only in this browser.</span>
+        <span><b>Demo of the rBench rating tool</b>
+        (<a href="https://github.com/GabrielKP/rBench-rating-tool" target="_blank" rel="noopener">GitHub</a>)<b>:</b> ratings are kept only in this browser.</span>
         <button type="button" class="back-link" onclick="rbenchDemoReset()">Reset demo</button>
     </div>
 """
@@ -55,6 +56,7 @@ DEMO_CSS = """
         /* -/+ buttons moved down with the "Rating ..." heading:
            banner 48px - 20px pulled up + 14px gap = 42px below the usual 20px */
         .bench-controls { top: 62px; }
+        .rbench-demo-banner a { color: var(--acc2); }
         .rbench-demo-banner button { font: inherit; cursor: pointer; padding: 2px 12px; }
         .rbench-demo-source { margin-top: 2px; font-style: italic; }
         .rbench-demo-source a { color: inherit; }
