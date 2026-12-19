@@ -85,21 +85,27 @@ def _column_map(df: pd.DataFrame) -> dict[str, str]:
 
 
 def read_tabular(path: Path | str) -> pd.DataFrame:
-    """Read a tabular file into a DataFrame."""
+    """Read a tabular file into a DataFrame of verbatim strings ('' for empty cells).
+
+    No NaN parsing: a rater's comment "N/A" or "None" must stay text, and
+    integers must not turn into floats ("5" -> "5.0") on a save round trip.
+    Partly AI-generated.
+    """
     p = Path(path)
     ext = p.suffix.lower()
+    verbatim = {"dtype": str, "keep_default_na": False}
     if ext == ".csv":
-        return pd.read_csv(p)
+        return pd.read_csv(p, **verbatim)
     if ext == ".tsv":
-        return pd.read_csv(p, sep="\t")
+        return pd.read_csv(p, sep="\t", **verbatim)
     if ext in (".xlsx", ".xls"):
-        return pd.read_excel(p)
+        return pd.read_excel(p, **verbatim)
     if ext == ".txt":
         # Tab-delimited or comma-delimited text tables.
         try:
-            return pd.read_csv(p, sep="\t")
+            return pd.read_csv(p, sep="\t", **verbatim)
         except Exception:
-            return pd.read_csv(p)
+            return pd.read_csv(p, **verbatim)
     raise ValueError(f"Unsupported tabular extension: {ext}")
 
 
@@ -110,8 +116,14 @@ def _pick_named_column(cols: dict[str, str], candidates: Sequence[str]) -> Optio
     return None
 
 
+def _non_empty(series: pd.Series) -> pd.Series:
+    """Drop missing and blank cells (read_tabular reads empty cells as '')."""
+    series = series.dropna()
+    return series[series.astype(str).str.strip() != ""]
+
+
 def _series_looks_like_event_numbers(series: pd.Series) -> bool:
-    sample = series.dropna().head(30)
+    sample = _non_empty(series).head(30)
     if sample.empty:
         return False
     ok = 0
@@ -125,14 +137,14 @@ def _series_looks_like_event_numbers(series: pd.Series) -> bool:
 
 
 def _series_looks_like_recall_text(series: pd.Series) -> bool:
-    sample = series.dropna().astype(str).head(30)
+    sample = _non_empty(series).astype(str).head(30)
     if sample.empty:
         return False
     return sample.str.len().mean() >= 18
 
 
 def _series_looks_like_event_ratings(series: pd.Series) -> bool:
-    sample = series.dropna().astype(str).head(30)
+    sample = _non_empty(series).astype(str).head(30)
     if sample.empty:
         return True
     if sample.str.len().mean() > 24:

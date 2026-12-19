@@ -118,6 +118,37 @@ uv run ruff check src/
 uv build                           # sdist + wheel in dist/
 ```
 
+### Tests
+
+```bash
+uv sync                                    # installs pytest (dev group)
+uv run pytest                              # whole suite, ~15 s
+uv run pytest tests/test_save_fidelity.py  # one file
+uv run pytest -k stale -v                  # tests whose name matches
+```
+
+Each test builds a throwaway `benchmark/` tree and account dir under pytest's
+temp folder, so your real data and `~/.rbench_rating_tool/` are never touched.
+The tests drive the Flask app through its HTTP API with payloads built exactly
+like the browser's autosave (`buildSavePayload` in `templates/rate.html`,
+ported in `tests/conftest.py`), then check the rated CSV cell by cell.
+
+- `test_save_fidelity.py`: clicked matches, pills, highlight spans, comments
+  and confidences land in the right row/column; recall text and extra source
+  columns survive; reopening + autosaving changes nothing.
+- `test_save_integrity.py`: partial, duplicated or malformed submissions,
+  stale and concurrent autosaves, a crash mid-write, and a recall file changed
+  under the rater never corrupt or lose saved work.
+- `test_access.py`: a rater can only write their own file, for their own
+  pass, in released batches; the admin API is admin-only.
+- `test_passes.py`: the second pass seeds from the first without modifying it;
+  confidence timestamps, progress status and the training check.
+
+Tests marked `xfail` document known bugs; they are strict, so once a bug is
+fixed pytest reports it and the marker should be removed. If you change the
+save payload in `rate.html`, update `save_payload` in `tests/conftest.py` to
+match.
+
 Releases go to PyPI through `.github/workflows/python-publish.yml` (uv build +
 trusted publishing), triggered by publishing a GitHub Release; see the comments
 at the top of that file for the one-time PyPI setup.

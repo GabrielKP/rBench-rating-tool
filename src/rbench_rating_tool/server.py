@@ -804,7 +804,7 @@ def _benchmark_read_segments(path):
                 seg[key + '_ranges'] = ranges
             if has_comment_col:
                 cv = raw_row.get('comment', '')
-                seg['comment'] = '' if (cv is None or str(cv).strip().lower() == 'nan') else str(cv).strip()
+                seg['comment'] = '' if cv is None else str(cv).strip()
             if has_conf_col:
                 cv = raw_row.get(BENCH_CONFIDENCE_COL, '')
                 try:
@@ -1016,7 +1016,7 @@ def _benchmark_save_rated(item, data):
                 df = df.drop(columns=drop)
 
         for col in df.columns:
-            df[col] = df[col].fillna('').astype(str).replace('nan', '')
+            df[col] = df[col].fillna('').astype(str)
         df = df.fillna('')
 
         if 'recalled_events' in df.columns and 'recall_in_temporal_order' in df.columns:
@@ -1034,9 +1034,9 @@ def _benchmark_save_rated(item, data):
         if preserve_schema:
             out_df = pd.DataFrame()
             for col in preserve_schema['columns']:
-                if col == preserve_schema.get('index_col'):
-                    out_df[col] = list(range(len(df)))
-                elif col == preserve_schema.get('recall_col'):
+                # The index column (recall_segment) is not special-cased: it is
+                # carried through from the seed below, keeping the source's ids.
+                if col == preserve_schema.get('recall_col'):
                     out_df[col] = df['recall_in_temporal_order'].values
                 elif col == preserve_schema.get('matches_col'):
                     out_df[col] = df['recalled_events'].values
@@ -1047,8 +1047,7 @@ def _benchmark_save_rated(item, data):
                     # Carry through extra source columns (e.g. admin/reference
                     # metadata) that normalization dropped from df, so they
                     # aren't silently blanked on save (#1).
-                    out_df[col] = (raw_seed[col].fillna('').astype(str)
-                                   .replace('nan', '').values)
+                    out_df[col] = raw_seed[col].fillna('').astype(str).values
                 else:
                     out_df[col] = [''] * len(df)
             # Append any rater-input column the unrated schema didn't include (rating
