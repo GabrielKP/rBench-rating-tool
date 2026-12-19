@@ -1,8 +1,8 @@
-# Hosting narRaters on a VPS
+# Hosting the rBench rating tool on a VPS
 
-Deploy narRaters on a Linux server so you can reach it from any
-machine at your own domain over HTTPS, with the process supervised by **systemd**
-(auto-restart on crash or reboot) and TLS handled by **Caddy**.
+Run the rating tool on a Linux server so raters can reach it at your own domain
+over HTTPS, with the process supervised by **systemd** (auto-restart on crash or
+reboot) and TLS handled by **Caddy**.
 
 ---
 
@@ -14,84 +14,64 @@ machine at your own domain over HTTPS, with the process supervised by **systemd*
 
 ## 1. Point your domain at the server
 
-Create a DNS **A record** for your domain (e.g. `narraters.example.com`) pointing
-at the VPS's public IP. Caddy needs this resolvable before it can obtain a
-certificate. Verify with `dig +short narraters.example.com`.
+Create a DNS **A record** for your domain (e.g. `rbench.example.com`) pointing at
+the VPS's public IP. Caddy needs this resolvable before it can obtain a
+certificate. Verify with `dig +short rbench.example.com`.
 
-## 2. Create a service user and workspace
+## 2. Create a service user
 
-Run narRaters as a dedicated, unprivileged user. Its `--home` becomes the
-workspace; `init-service` (step 4) scaffolds the `data/`, `output/`, and
-`benchmark/{unrated,rated}` folders inside it, so you only need to create the
-user here.
+Run the tool as a dedicated, unprivileged user. Its `--home` becomes the
+workspace; `init-service` (step 4) creates `benchmark/{unrated,rated}` inside it.
 
 ```bash
-sudo adduser --system --group --home /srv/narraters narraters
+sudo adduser --system --group --home /srv/rbench rbench
 ```
 
-### Optional: access narraters workspace, without `sudo`
+## 3. Install the tool in a virtual environment
 
-The workspace is owned by the `narraters` user (mode `750`), so your normal login
-account can't `cd` into it without `sudo`. To get permanent, sudo-free access:
+With [uv](https://docs.astral.sh/uv/):
 
 ```bash
-sudo usermod -aG narraters "$(id -un)"   # add yourself to the narraters group
-sudo chmod 770 /srv/narraters            # group can read + write
-sudo chmod g+s  /srv/narraters           # new files inherit the narraters group
+sudo -u rbench sh -c 'cd /srv/rbench && uv venv .venv && uv pip install --python .venv/bin/python rbench-rating-tool'
 ```
 
-Run these as your normal login user (not under `sudo -i`), so `id -un` resolves to *you*. Then **log out and back in**.
-Just note that the account can read the workspace's `.env` (API keys).
-
-## 3. Install narRaters in a virtual environment
+Or with plain pip:
 
 ```bash
-sudo apt update && sudo apt install -y python3 python3-venv python3-pip
-sudo -u narraters python3 -m venv /srv/narraters/.venv
-sudo -u narraters /srv/narraters/.venv/bin/pip install --upgrade pip
-# 'deploy' adds Waitress; add any extras you need, e.g. [deploy,api,audio]
-sudo -u narraters /srv/narraters/.venv/bin/pip install "narraters[deploy]"
+sudo apt update && sudo apt install -y python3 python3-venv
+sudo -u rbench python3 -m venv /srv/rbench/.venv
+sudo -u rbench /srv/rbench/.venv/bin/pip install rbench-rating-tool
 ```
 
-The `narraters` command is now at `/srv/narraters/.venv/bin/narraters`.
-
+The `rbench` command is now at `/srv/rbench/.venv/bin/rbench`.
 
 ## 4. Generate the systemd + Caddy config
 
-Run `init-service`. It substitutes your values and writes `narraters.service` and
-`Caddyfile` into the `--workdir` (it does not touch system locations — you install
-them in the next steps).
+`init-service` writes `rbench.service` and `Caddyfile` into the `--workdir`. It
+does not touch system locations; you install them in the next steps.
 
 ```bash
-sudo -u narraters /srv/narraters/.venv/bin/narraters init-service \
-    --domain narraters.example.com \
-    --workdir /srv/narraters \
-    --user narraters \
-    --narraters-bin /srv/narraters/.venv/bin/narraters
+sudo -u rbench /srv/rbench/.venv/bin/rbench init-service \
+    --domain rbench.example.com \
+    --workdir /srv/rbench \
+    --user rbench \
+    --rbench-bin /srv/rbench/.venv/bin/rbench
 ```
 
-Defaults: `--host 127.0.0.1`, `--port 5000`, and `--output-dir` defaults to the
-`--workdir`. `--benchmark-dir` defaults to `<workdir>/benchmark` and is written
-into the unit as `NARRATERS_BENCHMARK_DIR` (see "Sync benchmark data" below). Run
-`narraters init-service --help` for all options.
-
-The generated `narraters.service` looks like:
+Defaults: `--host 127.0.0.1`, `--port 5000`, `--output-dir` = `--workdir`,
+`--benchmark-dir` = `<workdir>/benchmark`. The generated `rbench.service`:
 
 ```ini
 [Unit]
-Description=narRaters web UI
+Description=rBench rating tool
 After=network.target
 
 [Service]
 Type=simple
-User=narraters
-WorkingDirectory=/srv/narraters
-Environment=NARRATERS_PROJECT_ROOT=/srv/narraters
-Environment=NARRATERS_HOST=127.0.0.1
-Environment=NARRATERS_PORT=5000
-Environment=NARRATERS_BENCHMARK_DIR=/srv/narraters/benchmark
-EnvironmentFile=-/srv/narraters/.env
-ExecStart=/srv/narraters/.venv/bin/narraters serve --production --no-browser --host 127.0.0.1 --port 5000
+User=rbench
+WorkingDirectory=/srv/rbench
+Environment=RBENCH_RATING_TOOL_BENCHMARK_DIR=/srv/rbench/benchmark
+ExecStart=/srv/rbench/.venv/bin/rbench serve --host 127.0.0.1 --port 5000
 Restart=on-failure
 RestartSec=5
 
@@ -102,139 +82,148 @@ WantedBy=multi-user.target
 ## 5. Install and start the systemd service
 
 ```bash
-sudo cp /srv/narraters/narraters.service /etc/systemd/system/narraters.service
+sudo cp /srv/rbench/rbench.service /etc/systemd/system/rbench.service
 sudo systemctl daemon-reload
-sudo systemctl enable --now narraters
-systemctl status narraters          # should be "active (running)"
-journalctl -u narraters -f          # follow logs
+sudo systemctl enable --now rbench
+systemctl status rbench          # should be "active (running)"
+journalctl -u rbench -f          # follow logs
 ```
 
-`enable` makes it start on boot; `Restart=on-failure` restarts it if it crashes.
+## 6. Install Caddy and the reverse proxy
 
-## 7. Install Caddy and the reverse proxy
-
-Install Caddy: ([official instructions](https://caddyserver.com/docs/install)):
-
-Use the generated Caddyfile. The simplest path replaces the default one:
+Install Caddy ([official instructions](https://caddyserver.com/docs/install)), then
+use the generated Caddyfile:
 
 ```bash
-sudo cp /srv/narraters/Caddyfile /etc/caddy/Caddyfile
+sudo cp /srv/rbench/Caddyfile /etc/caddy/Caddyfile
 sudo systemctl reload caddy
 ```
 
-The generated `Caddyfile`:
-
 ```caddy
-narraters.example.com {
+rbench.example.com {
     reverse_proxy 127.0.0.1:5000
 }
 ```
 
-> If you already run other sites in Caddy, copy the `narraters.example.com { ... }`
-> block into your existing `/etc/caddy/Caddyfile` (or `import` it) instead of
-> overwriting the file.
+If you already run other sites in Caddy, copy the block into your existing
+`/etc/caddy/Caddyfile` instead of overwriting it. Caddy obtains and renews a
+Let's Encrypt certificate on the first request.
 
-Caddy automatically obtains and renews a Let's Encrypt certificate for the domain
-on first request.
+## 7. Create accounts
 
-## 8. Create a login account
-
-`narraters serve --production` requires users to log in, so create at least one account.
+`rbench serve` requires login. Create the `admin` account (it gets the admin
+panel at `/admin`) and one account per rater:
 
 ```bash
-sudo -u narraters /srv/narraters/.venv/bin/narraters users add alice
-# prompts for a password (stored as a scrypt hash in ~/.narraters/users.json, mode 600)
+sudo -u rbench /srv/rbench/.venv/bin/rbench users add admin
+sudo -u rbench /srv/rbench/.venv/bin/rbench users add alice
 ```
 
-Manage accounts later with
+Passwords are stored as scrypt hashes in `~rbench/.rbench_rating_tool/users.json`
+(mode `600`; override the folder with `RBENCH_RATING_TOOL_DATA_DIR`). Accounts can
+also be managed from the admin panel, or with
+`rbench users list | passwd <name> | remove <name>`.
+
+Every rater starts locked to the first (matching) pass. Switch a rater to the
+second (rating) pass, or back, from the admin panel or with:
+
 ```bash
-sudo -u /srv/narraters/.venv/bin/narraters users list | passwd <name> | remove <name>
+sudo -u rbench /srv/rbench/.venv/bin/rbench users second-pass alice
+sudo -u rbench /srv/rbench/.venv/bin/rbench users first-pass alice
 ```
 
-In `--benchmark` mode every rater starts locked to the first (matching) pass.
-Unlock a rater's second (rating) pass — after which they work only in the
-second pass — or switch them back with:
-```bash
-sudo -u narraters /srv/narraters/.venv/bin/narraters users second-pass alice
-sudo -u narraters /srv/narraters/.venv/bin/narraters users first-pass alice
-```
 The second pass is kept in a separate rated file (`…-matched_second-pass.csv`
-next to the first-pass file), pre-populated from the rater's first pass the
-first time they save in the second pass.
+next to the first-pass file), pre-populated from the rater's first pass.
 
-## 9. Verify
+## 8. Verify
 
-Browse to **`https://narraters.example.com/`** — you should get a valid certificate
-and the narRaters login page. Sign in with the account from step 8 to reach the UI.
+Browse to **`https://rbench.example.com/`**: you should get a valid certificate
+and the login page.
 
 ---
 
 ## Sync benchmark data in and out
 
-The benchmark text-matching workflow reads recall files from `<benchmark-dir>/unrated/` and writes rated results to
-`<benchmark-dir>/rated/<username>/`.
+Raters work on recall files under `<benchmark-dir>/unrated/` and their results are
+written to `<benchmark-dir>/rated/<username>/`. The expected input layout is
 
-`init-service` sets `NARRATERS_BENCHMARK_DIR`
-(default `/srv/narraters/benchmark`) in the unit and creates those two subdirs.
+```
+unrated/<datasource-dir>/<story>/story-<story>-segmented.csv
+unrated/<datasource-dir>/<story>/matches/<sub>-recall-<story>-matched.csv
+```
 
-Such that you can rsync without hassle, run the following commands:
+To rsync as your own login without sudo, give the exchange dir a shared group:
+
 ```bash
-# a dedicated shared group for the exchange dir only
 sudo groupadd benchmark-sync
-sudo usermod -aG benchmark-sync narraters       # the service
-sudo usermod -aG benchmark-sync "$(id -un)"     # you, the admin — re-login after
+sudo usermod -aG benchmark-sync rbench            # the service
+sudo usermod -aG benchmark-sync "$(id -un)"       # you, the admin; re-login after
 
-# group-own the benchmark dir and set setgid so new files inherit the group;
-# 2770 also gives the group write on the directories
-sudo chgrp -R benchmark-sync /srv/narraters/benchmark
-sudo chmod -R 2770 /srv/narraters/benchmark
+# group-own the benchmark dir; setgid so new files inherit the group
+sudo chgrp -R benchmark-sync /srv/rbench/benchmark
+sudo chmod -R 2770 /srv/rbench/benchmark
 
-# let your login traverse INTO the dir without reading /srv/narraters or its .env
-sudo chmod o+x /srv/narraters                   # 751: cd-through only, no listing
+# let your login traverse into the dir without listing /srv/rbench
+sudo chmod o+x /srv/rbench
 ```
 
-Now a **plain rsync works both directions — no `--chmod` flags needed** (replace
-`HOST` with your server, and use your own login — there is no assumed `ubuntu`):
+Then a plain rsync works both ways (replace `you@HOST`):
 
 ```bash
-# push recall inputs in
-rsync -a ./unrated/  you@HOST:/srv/narraters/benchmark/unrated/
-# pull rated results back out
-rsync -a you@HOST:/srv/narraters/benchmark/rated/  ./rated/
+rsync -a ./unrated/  you@HOST:/srv/rbench/benchmark/unrated/    # push recall inputs in
+rsync -a you@HOST:/srv/rbench/benchmark/rated/  ./rated/        # pull rated results out
 ```
 
-Only `unrated/` (in) and `rated/` (out) need syncing. The **training answer keys
-behind `/admin/check` ship with the package** (as `data/benchmark/training_key/`),
-so there is nothing to copy for them. To use different keys, put a
-`training_key/` folder inside `<benchmark-dir>` — it takes precedence over the
-bundled copy — or point `NARRATERS_TRAINING_KEY_DIR` at a directory anywhere on
-the host, which overrides both. `/admin/check` shows which directory it read.
+The **training answer keys behind `/admin/check` ship with the package**. To use
+different keys, put a `training_key/` folder inside `<benchmark-dir>`; it takes
+precedence over the bundled copy. `/admin/check` shows which folder it read.
 
 ---
+
+## Migrating from a narRaters deployment
+
+The tool used to run as `narraters serve --benchmark`. The names changed and
+there is no fallback to the old ones:
+
+| narRaters                         | rBench rating tool                          |
+| --------------------------------- | ------------------------------------------- |
+| `pip install narraters[deploy]`   | `pip install rbench-rating-tool`            |
+| `narraters ...`                   | `rbench ...`                                |
+| `~/.narraters/`                   | `~/.rbench_rating_tool/`                    |
+| `NARRATERS_DATA_DIR`              | `RBENCH_RATING_TOOL_DATA_DIR`               |
+| `NARRATERS_BENCHMARK_DIR`         | `RBENCH_RATING_TOOL_BENCHMARK_DIR`          |
+| `NARRATERS_REQUIRE_AUTH`          | none (login is always on)                   |
+
+To keep accounts, pass assignments, batch visibility and activity logs, copy the
+account folder of the service user before starting the new service, e.g.
+
+```bash
+sudo -u narraters cp -a ~narraters/.narraters ~narraters/.rbench_rating_tool
+```
+
+(or into the new service user's home). The `benchmark/` tree itself is unchanged
+and can be reused as is by pointing `--benchmark-dir` at it.
 
 ## Updating
 
 ```bash
-sudo -u narraters /srv/narraters/.venv/bin/pip install --upgrade "narraters[deploy]"
-sudo systemctl restart narraters
+sudo -u rbench /srv/rbench/.venv/bin/pip install --upgrade rbench-rating-tool
+sudo systemctl restart rbench
 ```
 
 ## Troubleshooting
 
-| Symptom                                                                   | Check                                                                                                                                                                                                              |
-| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Service won't start                                                       | `journalctl -u narraters -e` — common causes: wrong `--narraters-bin` path, missing `[deploy]` (Waitress), or a workspace permission issue.                                                                        |
-| `--production needs waitress` in logs                                     | Install the deploy extra: `pip install "narraters[deploy]"`.                                                                                                                                                       |
-| 502 from Caddy                                                            | App not listening — confirm `systemctl status narraters` is active and the port matches the Caddyfile.                                                                                                             |
-| No certificate / TLS errors                                               | DNS A record must resolve to this server, and ports 80/443 must be open in the firewall before Caddy can issue a cert.                                                                                             |
-| 404 / blank page                                                          | Open the `/pipeline-config` path explicitly.                                                                                                                                                                       |
-| `PermissionError` writing `…/narraters.service` from `init-service`       | You passed `--output-dir` (or an old narRaters version wrote to the cwd) pointing at a directory the service user can't write to. Omit `--output-dir` so it writes to `--workdir`, or point it at a writable path. |
-| `Permission denied` installing from a local dir (e.g. `/home/ubuntu/...`) | The `narraters` user can't read another user's home. Install from PyPI, or copy the source into a path it owns (e.g. `/srv/narraters/src`) before `pip install`.                                                   |
+| Symptom                      | Check                                                                                                     |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Service won't start          | `journalctl -u rbench -e`; common causes: wrong `--rbench-bin` path or a workspace permission issue.      |
+| 502 from Caddy               | App not listening: confirm `systemctl status rbench` is active and the port matches the Caddyfile.        |
+| No certificate / TLS errors  | The DNS A record must resolve to this server, and ports 80/443 must be open.                              |
+| Overview lists no files      | Check `<benchmark-dir>/unrated/` follows the layout above and is readable by the service user.             |
+| `Permission denied` on rsync | Re-login after joining `benchmark-sync`, and check the `chmod` steps above.                               |
 
 ## Security notes
 
-- The app is bound to `127.0.0.1` only; all external traffic goes through Caddy.
-- Run the service as the dedicated unprivileged `narraters` user, not root.
-- `serve --production` enforces password login (Flask-Login session + scrypt-hashed
-  passwords). Sessions are HTTPS-only cookies; accounts live in `~/.narraters/users.json`
-  (mode `600`). Manage them with `narraters users …` and remove access by deleting the user.
+- The app binds to `127.0.0.1` only; all external traffic goes through Caddy.
+- Run the service as the dedicated unprivileged `rbench` user, not root.
+- `rbench serve` enforces password login (Flask-Login session + scrypt-hashed
+  passwords) with HTTPS-only session cookies.

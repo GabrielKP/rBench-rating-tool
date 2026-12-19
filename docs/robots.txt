@@ -1,4 +1,0 @@
-User-agent: *
-Allow: /
-
-Sitemap: https://xianneuro.github.io/narRaters/sitemap.xml
