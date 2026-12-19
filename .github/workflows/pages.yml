@@ -1,0 +1,57 @@
+# Build the static rater-view demo (demo/build_demo.py) and publish it to
+# GitHub Pages: https://gabrielkp.github.io/rBench-rating-tool/
+#
+# One-time setup: GitHub -> Settings -> Pages -> Source: "GitHub Actions".
+# AI-generated.
+
+name: Deploy demo to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "demo/**"
+      - "src/rbench_rating_tool/templates/rate.html"
+      - "src/rbench_rating_tool/static/**"
+      - "src/rbench_rating_tool/server.py"
+      - "src/rbench_rating_tool/flexible_io.py"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Build demo
+        run: uv run demo/build_demo.py
+
+      - name: Upload site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site/
+
+  deploy:
+    runs-on: ubuntu-latest
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

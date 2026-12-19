@@ -1,23 +1,18 @@
 # rBench rating tool
 
-**This is an adaptation of [narRaters](https://github.com/xianNeuro/narRaters) by Xian Li ([doi:10.5281/zenodo.20486080](https://doi.org/10.5281/zenodo.20486080)). It keeps only narRaters' benchmark rating mode (`narraters serve --benchmark`) from the `dev` branch and is distributed under the original narRaters Research and Non-Commercial License. If you use it, please cite narRaters (see [Citation](#citation)).**
+A small web app in which human raters match recall segments to story segments and rate them.
 
 
-**This adaptation is 99.8% AI-generated.**
+* **This is an adaptation of [narRaters](https://github.com/xianNeuro/narRaters) by Xian Li ([doi:10.5281/zenodo.20486080](https://doi.org/10.5281/zenodo.20486080)).** It keeps only narRaters' benchmark rating mode (`narraters serve --benchmark`) from the `dev` branch and is distributed under the original narRaters Research and Non-Commercial License. If you use it, please cite narRaters (see [Citation](#citation)).
+* **This adaptation is 99.8% AI-generated.**
 
 
-A small web app in which human raters match recall segments to story segments
-and rate them, in two passes:
+How does matching work?
+* For each recall segment, mark which story segments it recalls, flag *Broad summary* / *Meta*, and give a 1–5 confidence.
+* This webapp also supports a 'second pass': additionally mark text spans as *Distortion*, *Factual error*, *Confabulation*, *Inference* or *Opinion*, with a second confidence.
+* [Online Demo](https://gabrielkp.github.io/rBench-rating-tool/)
 
-1. **First pass (matching):** for each recall segment, mark which story segments it
-   recalls, flag *Broad summary* / *Meta*, and give a 1–5 confidence.
-2. **Second pass (rating):** additionally mark text spans as *Distortion*,
-   *Factual error*, *Confabulation*, *Inference* or *Opinion*, with a second
-   confidence.
-
-Ratings autosave to one CSV per rater and recall file. An admin account manages
-raters, releases batches of files, switches raters between passes, tracks active
-time and checks training recalls against answer keys.
+Ratings autosave to one CSV per rater and recall file. An admin account manages raters, releases batches of files, switches raters between passes, tracks active time and checks training recalls against answer keys.
 
 ## Install
 

@@ -31,3 +31,6 @@ Thumbs.db
 /benchmark/**
 !/benchmark/*/
 !/benchmark/*/.gitkeep
+
+# Built demo site (demo/build_demo.py)
+/_site/
