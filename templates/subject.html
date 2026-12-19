@@ -1,9 +1,14 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en"{% if benchmark %} class="benchmark"{% endif %}>
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>File: {{ subject_id }} - narRater</title>
+    <link rel="icon" type="image/png" sizes="32x32" href="/static/favicon/favicon-32x32.png">
+    <link rel="icon" type="image/png" sizes="16x16" href="/static/favicon/favicon-16x16.png">
+    <link rel="shortcut icon" href="/static/favicon/favicon.ico">
+    <link rel="apple-touch-icon" sizes="180x180" href="/static/favicon/apple-touch-icon.png">
+    <link rel="manifest" href="/static/favicon/site.webmanifest">
     <script src="/static/theme-manager.js"></script>
     <script src="/static/tutorial.js"></script>
     <script src="/static/zoom-controls.js"></script>
@@ -22,6 +27,10 @@
             --acc: #6c63ff;
             --acc2: #8b84ff;
             --accbg: rgba(108, 99, 255, 0.12);
+            /* benchmark rater view, second pass (purple) + a blue rating tint */
+            --acc-p2: #a766e0;
+            --accbg-p2: rgba(167, 102, 224, 0.15);
+            --blu: #3b82f6;
             --red: #ef4444;
             --grn: #22c55e;
             --ylw: #f59e0b;
@@ -47,6 +56,11 @@
            still change the browser zoom themselves. */
         html {
             zoom: 0.8;
+        }
+        /* Benchmark rater view is designed at 1× (matches the mockup); it has no
+           layout-space segmentation cursor that depends on the 0.8 page zoom. */
+        html.benchmark {
+            zoom: 1;
         }
         
         body {
@@ -110,7 +124,50 @@
             opacity: 1;
             transform: translateY(-2px);
         }
-        
+
+        .back-link[disabled] {
+            opacity: 0.4;
+            cursor: default;
+        }
+        .back-link[disabled]:hover {
+            background: var(--bg2);
+            border-color: var(--bdr);
+            opacity: 0.4;
+            transform: none;
+        }
+
+        /* Benchmark mode: a boxless heading like the landing "Hi {username}", with the
+           Back link floated up next to the top-right tutorial ? / settings ⚙️ icons. */
+        .benchmark-header {
+            background: transparent;
+            border: none;
+            box-shadow: none;
+            padding: 6px 120px 6px 4px;
+            margin-bottom: 16px;
+        }
+        .benchmark-header h1 {
+            font-size: 1.8rem;
+            line-height: 1.2;
+        }
+        .benchmark-header h1 .name {
+            color: var(--acc2);
+        }
+        .bench-file-path {
+            color: var(--t3);
+            font-size: 0.82rem;
+            margin-top: 8px;
+            word-break: break-all;
+        }
+        .benchmark-back-link {
+            position: fixed;
+            top: 20px;
+            right: 70px;
+            height: 38px;
+            display: inline-flex;
+            align-items: center;
+            z-index: 100;
+        }
+
         .section {
             background: var(--bg1);
             border: 1px solid var(--bdr);
@@ -2376,6 +2433,240 @@
             border-color: var(--acc);
             color: var(--t0);
         }
+
+        /* ============================================================
+           BENCHMARK RATER VIEW (Mockup I) — only rendered in --benchmark mode.
+           All classes are `br-`-prefixed to stay isolated from the shared
+           inspection view. Source mockup + spec:
+             output/mockups/rating-view-mockup-I-rail.html
+             output/mockups/rating-view-spec.md
+           The two-pass accent is driven by `body.pass-1` / `body.pass-2`,
+           which are only ever set in benchmark mode.
+           ============================================================ */
+
+        /* Benchmark mode hides the global top-right controls; the benchmark
+           header renders its own Back / Smaller / Bigger / Settings row. */
+        body.benchmark .settings-icon,
+        body.benchmark .page-zoom-controls,
+        body.benchmark .benchmark-back-link { display: none; }
+
+        /* top-right control row: each control styled like the Back link */
+        .bench-controls {
+            position: fixed; top: 20px; right: 20px;
+            display: flex; align-items: center; gap: 8px; z-index: 1000;
+        }
+        /* Every control in this row reads as one set: identical height,
+           vertically centered, regardless of <a> vs <button> box quirks. */
+        .bench-controls .back-link {
+            height: 34px;
+            display: inline-flex;
+            align-items: center;
+            padding: 0 14px;
+            line-height: 1;
+        }
+        button.back-link { font: inherit; cursor: pointer; }
+
+        .br-grid { display: flex; gap: 22px; align-items: stretch; }
+        .br-col { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+
+        .br-title {
+            display: flex; align-items: baseline; justify-content: center; gap: 10px;
+            font-style: italic; font-weight: 500; color: var(--t2);
+            font-size: 1.05rem; letter-spacing: .3px; margin: 0 0 12px 0;
+        }
+        .br-box {
+            background: var(--bg1); border: 1px solid var(--bdr); border-radius: var(--rad);
+            padding: 18px; box-shadow: var(--shadow);
+            flex: 1; min-height: 0; display: flex; flex-direction: column;
+        }
+        .br-scroll { flex: 1; overflow-y: auto; padding-right: 10px; }
+        .br-scroll::-webkit-scrollbar { width: 6px; }
+        .br-scroll::-webkit-scrollbar-thumb { background: var(--bdr); border-radius: 3px; }
+        .br-scroll::-webkit-scrollbar-track { background: var(--bg2); border-radius: 3px; }
+
+        /* pass switch (the mockup control, label removed) sits at the right of the
+           recall title row, clear of the centered "Recall Segments" label */
+        .br-recall-title { position: relative; }
+        .br-recall-title .br-pass-controls {
+            position: absolute; right: 0; top: 50%; transform: translateY(-50%);
+            display: flex; align-items: center; gap: 10px;
+        }
+        .br-pass-switch {
+            display: inline-flex; align-items: center; gap: 6px;
+            padding: 5px 8px; background: var(--bg1); border: 1px solid var(--bdr); border-radius: 24px;
+        }
+        .br-ps-btn { padding: 5px 14px; border-radius: 18px; border: none; background: transparent;
+            color: var(--t2); font-size: .85rem; font-weight: 600; font-family: inherit; cursor: pointer; transition: all var(--tr); }
+        .br-ps-btn:not(.active):hover { color: var(--t0); }
+        .br-ps-btn[data-pass="p1"].active { background: var(--acc); color: #fff; }
+        .br-ps-btn[data-pass="p2"].active { background: var(--acc-p2); color: #fff; }
+        /* pass locked server-side: buttons stay visible but are inert */
+        .br-ps-btn.locked { cursor: default; pointer-events: none; }
+
+        /* ---- story segments: compact rail; only matched rows marked ---- */
+        .br-story-list { display: flex; flex-direction: column; }
+        .br-story-card {
+            display: flex; background: transparent;
+            border: 1px solid transparent; border-bottom-color: var(--bdr);
+            border-radius: 0; transition: all var(--tr); cursor: pointer;
+        }
+        .br-story-card:last-child { border-bottom-color: transparent; }
+        .br-rail {
+            flex-shrink: 0; width: 34px; display: flex; align-items: center; justify-content: center;
+            font-size: 1rem; font-weight: 800; color: var(--t3);
+            background: transparent; border-right: none;
+        }
+        .br-story-text { padding: 7px 14px; color: var(--t1); font-size: .95rem; line-height: 1.45; }
+        .br-story-card.matched {
+            box-shadow: inset 3px 0 0 var(--ylw);
+            border-color: var(--ylw); border-radius: 8px;
+        }
+        .br-story-card.matched .br-rail { color: var(--ylw); }
+        .br-story-card:hover { background: var(--bg3); }
+
+        /* ---- recall segments: flat compact rails, expandable ---- */
+        .br-recall-list { display: flex; flex-direction: column; }
+        .br-recall-card {
+            display: flex; background: transparent;
+            border: 1px solid transparent; border-bottom-color: var(--bdr);
+            border-radius: 0; transition: all var(--tr); cursor: pointer; position: relative;
+        }
+        .br-recall-card:last-child { border-bottom-color: transparent; }
+        /* number rail stays grey (like story) until the segment is rated */
+        .br-recall-card .br-rail { color: var(--t3); }
+        .br-recall-card.rated .br-rail { color: var(--acc); }
+        body.pass-2 .br-recall-card.rated .br-rail { color: var(--acc-p2); }
+        .br-recall-card.invalid .br-rail { color: #b5544f; }
+        /* skipped-over segment still missing this pass's confidence rating */
+        .br-recall-card.needs-conf .br-rail { color: var(--red); }
+        .br-conf-missing {
+            flex-shrink: 0; font-size: .8rem; font-style: italic;
+            color: var(--red); white-space: nowrap;
+        }
+
+        .br-recall-card:not(.active):hover { background: var(--bg1); }
+        .br-recall-card.active {
+            background: var(--bg1); border-color: var(--bdr); border-radius: 8px;
+            box-shadow: inset 3px 0 0 var(--acc); cursor: default;
+        }
+        body.pass-2 .br-recall-card.active { box-shadow: inset 3px 0 0 var(--acc-p2); }
+        /* dim every segment already rated for the current pass (not the active one) */
+        .br-recall-card.done { opacity: .42; }
+        .br-recall-card.done:hover { opacity: .85; }
+
+        .br-recall-body { flex: 1; min-width: 0; padding: 7px 14px; }
+        .br-recall-text { color: var(--t1); font-size: .95rem; line-height: 1.45; margin: 0; cursor: text; }
+        .br-recall-card.active .br-recall-text { color: var(--t0); margin-bottom: 12px; }
+        /* collapsed-segment rating readout, kept low-emphasis: matches · pills
+           flow directly after the recall text; conf sits at the right edge */
+        .br-recall-card:not(.active) .br-recall-body {
+            display: flex; align-items: baseline; gap: 12px;
+        }
+        .br-recap {
+            flex-shrink: 1; min-width: 0; font-size: .8rem; font-style: italic; color: var(--t2);
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .br-conf-badge {
+            align-self: center; flex-shrink: 0; padding: 0 14px;
+            font-size: .8rem; font-style: italic; color: var(--t2); white-space: nowrap;
+        }
+
+        .br-controls { display: grid; gap: 11px; }
+
+        .br-match-row { display: flex; align-items: center; gap: 10px; margin: 0; }
+        .br-match-row .br-lbl { color: var(--t2); font-size: .9rem; font-weight: 600; }
+        .br-match-input {
+            padding: 6px 12px; background: var(--bg3); border: 1.5px solid var(--bdr);
+            border-radius: 6px; font-size: .95rem; color: var(--t0); font-family: inherit; min-width: 120px;
+        }
+        .br-match-input:focus { outline: none; border-color: var(--acc); box-shadow: 0 0 0 3px var(--accbg); }
+        body.pass-2 .br-match-input:focus { border-color: var(--acc-p2); box-shadow: 0 0 0 3px var(--accbg-p2); }
+        .br-match-input.invalid { border-color: var(--red); background: rgba(239, 68, 68, .08); }
+        .br-match-input.invalid:focus { border-color: var(--red); box-shadow: 0 0 0 3px rgba(239, 68, 68, .25); }
+        .br-match-input::placeholder { color: var(--t3); opacity: .5; }
+
+        .br-pill-row { display: flex; flex-wrap: wrap; gap: 8px; }
+        .br-pill {
+            padding: 4px 14px; border-radius: 20px; border: 1.5px solid var(--bdr);
+            background: transparent; color: var(--t2); font-size: .85rem; font-weight: 600;
+            cursor: pointer; user-select: none; transition: all var(--tr);
+        }
+        .br-pill:hover { color: var(--t1); }
+        .br-pill.on { color: #fff; border-color: transparent; }
+        .br-pill[data-cat="summary"].on       { background: var(--acc); }
+        .br-pill[data-cat="error"].on         { background: var(--red); }
+        .br-pill[data-cat="confabulation"].on { background: var(--ylw); color: var(--bg0); }
+        .br-pill[data-cat="opinion"].on       { background: #ff00ff; }
+        .br-pill[data-cat="distortion"].on   { background: var(--grn); }
+        .br-pill[data-cat="inference"].on     { background: var(--blu); }
+        .br-pill[data-cat="meta"].on          { background: var(--t2); }
+        .br-pill[data-cat="comment"].on       { background: var(--t2); }
+        /* "Add comment" pill: pinned to the right of the row, with a pen icon. */
+        .br-pill-comment { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
+        .br-pen { flex-shrink: 0; }
+        /* pass-2 highlight pills: underline the label (in the category color, like
+           the spans they mark) so raters see these tags need a text selection */
+        .br-pill[data-hl="1"] .br-pill-label {
+            text-decoration-line: underline; text-decoration-thickness: 2px; text-underline-offset: 3px;
+            text-decoration-color: var(--hl-hex, currentColor);
+        }
+        .br-pill[data-hl="1"].on .br-pill-label { text-decoration-color: currentColor; }
+        .br-hl { text-decoration-line: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+        /* per-span delete × (empty element; glyph via ::before so it isn't text) */
+        .br-hl-x { cursor: pointer; user-select: none; -webkit-user-select: none; margin: 0 2px 0 1px;
+                   font-size: .8em; font-weight: 700; opacity: .7; vertical-align: super; }
+        .br-hl-x::before { content: "×"; }
+        .br-hl-x:hover { opacity: 1; }
+
+        .br-comment-box {
+            width: 100%; padding: 8px 12px; background: var(--bg3); border: 1.5px solid var(--bdr);
+            border-radius: 6px; font-size: .92rem; color: var(--t0); font-family: inherit;
+            line-height: 1.4; resize: vertical;
+        }
+        .br-comment-box:focus { outline: none; border-color: var(--acc); box-shadow: 0 0 0 3px var(--accbg); }
+        body.pass-2 .br-comment-box:focus { border-color: var(--acc-p2); box-shadow: 0 0 0 3px var(--accbg-p2); }
+        .br-comment-box::placeholder { color: var(--t3); opacity: .5; }
+
+        /* ---- 5-point confidence scale ---- */
+        .br-confidence { display: flex; align-items: center; gap: 8px; }
+        .br-conf-label { font-size: .78rem; font-weight: 600; color: var(--t2); white-space: nowrap; }
+        .br-conf-end { font-size: .72rem; font-style: italic; color: var(--t3); }
+        .br-conf-scale {
+            display: flex; border: 1.5px solid var(--bdr); border-radius: 7px; overflow: hidden;
+            background: var(--bg3); transition: all var(--tr);
+        }
+        .br-conf-cell {
+            width: 27px; padding: 5px 0; text-align: center;
+            font-size: .82rem; font-weight: 700; color: var(--t2);
+            cursor: pointer; user-select: none; transition: all var(--tr);
+            border-right: 1px solid var(--bdr);
+        }
+        .br-conf-cell:last-child { border-right: none; }
+        .br-conf-cell:hover { background: var(--accbg); color: var(--t0); }
+        .br-conf-cell.sel { background: var(--acc); color: #fff; }
+        body.pass-2 .br-conf-cell:hover { background: var(--accbg-p2); }
+        body.pass-2 .br-conf-cell.sel { background: var(--acc-p2); color: #fff; }
+
+        /* ---- pass action footer (advance / confirm) ---- */
+        .br-actions {
+            display: flex; flex-direction: column; align-items: center; gap: 8px;
+            padding: 18px 14px 8px;
+        }
+        .br-action-btn {
+            padding: 9px 22px; border-radius: 22px; border: none; cursor: pointer;
+            font-family: inherit; font-size: .9rem; font-weight: 700; color: #fff;
+            /* pass 1: purple — it leads into the (purple) second pass */
+            background: var(--acc-p2); transition: all var(--tr);
+        }
+        /* pass 2: confirm in a calm, not-too-bright green */
+        body.pass-2 .br-action-btn { background: #16a34a; }
+        .br-action-btn:hover { filter: brightness(1.08); }
+        /* post-pass choice: primary advance button + neutral "back to overview" */
+        .br-action-row { display: flex; align-items: center; justify-content: center; gap: 10px; }
+        .br-action-btn.secondary { background: var(--bg2); color: var(--t1); }
+        .br-action-msg { font-size: .85rem; font-weight: 600; text-align: center; min-height: 1.1em; }
+        .br-action-msg.err { color: var(--red); }
+        .br-action-msg.ok  { color: var(--grn); }
     </style>
     <script>
     (function(){
@@ -2403,7 +2694,7 @@
     })();
     </script>
 </head>
-<body>
+<body class="{% if benchmark %}benchmark pass-1{% endif %}">
     <!-- Settings Icon -->
     <div class="settings-icon" onclick="openSettings()" title="Settings">
         ⚙️
@@ -2411,8 +2702,10 @@
     <!-- Tutorial toggle icon: hardcoded into the page so it appears on first
          paint, before loadSubjectData() resolves. tutorial.js (loaded in <head>)
          adopts this element and re-wires its click handler whenever
-         setupSubjectTutorial() runs, per-tab. -->
+         setupSubjectTutorial() runs, per-tab. Hidden in benchmark mode (no tutorial). -->
+    {% if not benchmark %}
     <div class="tutorial-toggle-icon" data-tutorial-key="subject:loading" title="Page tutorial — click to toggle on/off" style="right: 70px;">?<span class="tutorial-toggle-label">tutorial</span></div>
+    {% endif %}
     
     <!-- Settings Modal -->
     <div id="settings-modal" class="settings-modal" onclick="closeSettingsOnBackdrop(event)">
@@ -2439,12 +2732,31 @@
         </div>
     </div>
     
+    {% if benchmark %}
+    <div class="bench-controls">
+        <a href="/" class="back-link">← Back to Overview</a>
+        <button type="button" class="back-link" onclick="if(window.PageZoom)PageZoom.out()" title="Make the page smaller">-</button>
+        <button type="button" class="back-link" onclick="if(window.PageZoom)PageZoom.in()" title="Make the page bigger">+</button>
+        {% if require_auth %}
+        <button type="button" class="back-link" onclick="benchmarkLogout()" title="Log out">⎋ Log out</button>
+        {% else %}
+        <button type="button" class="back-link" disabled title="No login required in local mode">⎋ Log out</button>
+        {% endif %}
+    </div>
+    <div class="header benchmark-header">
+        <div class="bench-heading">
+            <h1>Rating <i><span class="name">{{ benchmark_meta.datasource }}</span></i> - <i><span class="name">{{ benchmark_meta.story }}</span></i> - <i><span class="name">{{ benchmark_meta.sub_id }}</span></i></h1>
+            <div class="bench-file-path">{{ benchmark_file }}</div>
+        </div>
+    </div>
+    {% else %}
     <div class="header">
         <h1>File: {{ subject_id }}</h1>
         <div class="header-actions">
             <a href="/" class="back-link">← Back to Subjects</a>
         </div>
     </div>
+    {% endif %}
     
     <div id="content" class="loading">
         Loading subject data...
@@ -2544,27 +2856,725 @@
                 + '</div>';
         }
         
+        // Benchmark "Log out" control — ends the session and returns to the login
+        // page (mirrors handleAccountLogout in the other templates). Only wired up
+        // when app-level auth is on; otherwise the button renders disabled.
+        async function benchmarkLogout() {
+            try { await fetch('/api/logout', { method: 'POST' }); }
+            catch (e) { console.error('Logout error:', e); }
+            finally { window.location.href = '/login'; }
+        }
+
+        // ============================================================
+        // BENCHMARK RATER VIEW (Mockup I) — two-pass, single-active-segment.
+        // Rendered only in --benchmark mode. Markup/CSS isolated via `br-`
+        // prefix; the two-pass accent rides on body.pass-1 / body.pass-2.
+        // Source mockup + spec:
+        //   output/mockups/rating-view-mockup-I-rail.html
+        //   output/mockups/rating-view-spec.md
+        //
+        // DESIGN SPEC (mockup I, iter3) — terse on purpose:
+        //   PASS: p1=match, p2=rate. body.pass-1/pass-2 -> accent indigo / purple.
+        //   RECALL box:
+        //     R1 grey the PAST cards (i<activeIdx) via .past.
+        //     R2 unrated segment -> small grey todo-dot above its number; hidden
+        //        once rated. rated(i): p1 = matches nonempty; p2 = conf!=null.
+        //        -> dot "refreshes" when switching to p2 (conf mostly unset again).
+        //     R3 recall cards render as flat compact rails EXACTLY like story
+        //        segments BUT expandable: click -> active, collapses previous.
+        //        active = bg lift + accent inset left bar + radius; number kept
+        //        in pass accent colour (indigo/purple).
+        //     R4 active stack order: 1 text, 2 matches, 3 pills, 4 confidence.
+        //        p1 pills: Broad summary + Meta (plain) + Comment; p2: full set
+        //        (Broad summary + Meta stay plain tags in both passes).
+        //        non-active card: text (+ rating recap badge once rated).
+        //   STORY box:
+        //     S1 .matched (orange number + orange inset left bar) shown ONLY for
+        //        events listed by the CURRENTLY SELECTED recall segment;
+        //        recomputed on active change + match edits. Not permanent.
+        //     S2 hover = subtle background only (no orange glow/link highlight).
+        // App wiring: pills = RATING_KEYS (7 cats) + an 8th "Comment" pill that
+        //   opens a per-segment comment box. Confidence = 7-pt scale, in-memory
+        //   only (no benchmark CSV column, no Save this pass).
+        // ============================================================
+        function renderBenchmarkRating(data) {
+            const content = document.getElementById('content');
+            content.classList.remove('loading');
+
+            const parseMatches = m => (m || '').split(',').map(s => s.trim())
+                .filter(Boolean).map(Number).filter(v => !isNaN(v));
+
+            const story = (data.story_events || []).map(e => ({
+                n: getIntEvent(e.event), text: e.text || ''
+            }));
+
+            // Valid match targets = the story's event indices. Empty matches are allowed;
+            // otherwise every comma-separated token must be a plain integer (no text /
+            // decimals / junk) AND a real story-event index. If the event list failed to
+            // load (size 0) we skip the range check so the view degrades gracefully.
+            const validEvents = new Set(story.map(s => s.n));
+            function matchesValid(r) {
+                const tokens = (r.matches || '').split(',').map(s => s.trim()).filter(Boolean);
+                if (!tokens.length) return true;                       // empty = no matches, allowed
+                if (!tokens.every(t => /^\d+$/.test(t))) return false; // only integers are valid input
+                return !validEvents.size || tokens.every(t => validEvents.has(Number(t)));
+            }
+            const recall = (data.rated_texts || []).map((s, i) => {
+                const text = s.text || s.recall_in_temporal_order || '';
+                const checked = k => s[k] === true || String(s[k]).toLowerCase() === 'true';
+                // Plain pills (summary) live in r.on; highlight pills are restored into
+                // r.highlights from saved {start,end} offset ranges into `text`.
+                const on = [];
+                const highlights = [];
+                BENCH_PILLS.forEach(p => {
+                    if (!checked(p.cat)) return;
+                    if (!p.hl) { on.push(p.cat); return; }
+                    const ranges = Array.isArray(s[p.cat + '_ranges']) ? s[p.cat + '_ranges'] : [];
+                    let located = false;
+                    ranges.forEach(r => {
+                        const start = Number(r.start), end = Number(r.end);
+                        if (Number.isInteger(start) && Number.isInteger(end) &&
+                            start >= 0 && start < end && end <= text.length) {
+                            highlights.push({ cat: p.cat, start, end }); located = true;
+                        }
+                    });
+                    // Checked but no valid range (rare TRUE-without-span / changed text):
+                    // keep it "on" via r.on so the mark isn't lost.
+                    if (!located) on.push(p.cat);
+                });
+                const comment = (s.comment != null ? String(s.comment) : '');
+                return {
+                    n: i,
+                    text: text,
+                    matches: (s.matched_event != null ? String(s.matched_event)
+                              : (s.matched != null ? String(s.matched) : '')),
+                    on: on,
+                    comment: comment,
+                    commentOpen: !!comment,
+                    // restored from the rated CSV. Both passes rate confidence:
+                    // conf1 (first pass) -> confidence_1, conf (second pass) -> confidence.
+                    conf: (s.confidence === 0 || s.confidence) ? Number(s.confidence) : null,
+                    conf1: (s.confidence_1 === 0 || s.confidence_1) ? Number(s.confidence_1) : null,
+                    visited: !!s.first_pass, // opened at least once (pass-1 "done" = conf1 set)
+                    highlights: highlights, // {cat,start,end} spans into text
+                };
+            });
+
+            // First pass = matching, second pass = rating. The pass is fixed
+            // server-side per rater (`narraters users second-pass <name>` unlocks
+            // pass 2, `... first-pass <name>` switches back); no in-page switching.
+            const currentPass = data.benchmark_pass === 2 ? 'p2' : 'p1';
+            let activeIdx = 0;
+            // Transient: which highlight pill is armed for the active segment (null = none).
+            let armedCat = null;
+
+            // ---- autosave -------------------------------------------------
+            // Saving is idempotent: every trigger posts the FULL recall state to
+            // the benchmark save endpoint, which writes benchmark/rated/<user>/…
+            // first-pass-rated = first-pass confidence set; second-pass-rated = confidence set.
+            const SUBJECT_ID = data.subject_id;
+            let saveTimer = null, saveSeq = 0;
+            function buildSavePayload() {
+                return {
+                    further_ratings: true,
+                    client_seq: Date.now(), // monotonic-ish guard: server drops stale writes
+                    segments: recall.map((r, i) => {
+                        const seg = {
+                            index: i,
+                            matched_event: r.matches,
+                            comment: r.comment,
+                            confidence: r.conf,
+                            confidence_1: r.conf1,
+                            // progress is recorded independently of match validity so an
+                            // invalid match can't silently regress recorded progress.
+                            'first-pass-rated': r.conf1 !== null,
+                            'second-pass-rated': r.conf !== null,
+                        };
+                        BENCH_PILLS.forEach(p => {
+                            if (p.hl) {
+                                const ranges = r.highlights.filter(h => h.cat === p.cat)
+                                    .map(h => ({ start: h.start, end: h.end }));
+                                seg[p.cat] = ranges.length > 0 || r.on.includes(p.cat);
+                                seg[p.cat + '_ranges'] = ranges;
+                            } else {
+                                seg[p.cat] = r.on.includes(p.cat);
+                            }
+                        });
+                        return seg;
+                    }),
+                };
+            }
+            async function saveBenchmark() {
+                const seq = ++saveSeq;
+                try {
+                    const resp = await fetch(`/api/subject/${encodeURIComponent(SUBJECT_ID)}/save-rated`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(buildSavePayload()),
+                    });
+                    if (!resp.ok) {
+                        let body = {};
+                        try { body = await resp.json(); } catch (e2) { /* non-JSON */ }
+                        // These need the rater's attention: pop a blocking alert in
+                        // addition to the inline toast.
+                        if (['row_mismatch', 'bad_username', 'item_unresolved'].includes(body.error_code)) {
+                            window.alert(body.error || 'Could not save your ratings.');
+                        }
+                        throw new Error(body.error || ('HTTP ' + resp.status));
+                    }
+                    if (seq === saveSeq && !stickyActionMsg) showActionMsg('Saved ✓', 'ok');
+                } catch (e) {
+                    // leaving the page aborts in-flight fetches; the beforeunload
+                    // beacon re-sends the state, so don't flash a bogus error
+                    if (seq === saveSeq && !unloading) showActionMsg('Could not save: ' + e.message, 'err');
+                }
+            }
+            function scheduleSave(delay = 800) {
+                if (saveTimer) clearTimeout(saveTimer);
+                saveTimer = setTimeout(() => { saveTimer = null; saveBenchmark(); }, delay);
+            }
+            function flushSave() {
+                if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+                return saveBenchmark();
+            }
+            // Best-effort save if the rater closes the tab mid-segment.
+            let unloading = false;
+            window.addEventListener('beforeunload', () => {
+                unloading = true;
+                try {
+                    const blob = new Blob([JSON.stringify(buildSavePayload())], { type: 'application/json' });
+                    navigator.sendBeacon(`/api/subject/${encodeURIComponent(SUBJECT_ID)}/save-rated`, blob);
+                } catch (e) { /* best effort */ }
+            });
+
+            // The First/Second pass indicator stays visible but is not
+            // interactive: the rater's pass is locked server-side, so the
+            // buttons are inert (no click handler, no pointer cursor, no error).
+            const passControl = `<div class="br-pass-switch">
+                       <button type="button" class="br-ps-btn locked" data-pass="p1" aria-disabled="true">First pass</button>
+                       <button type="button" class="br-ps-btn locked" data-pass="p2" aria-disabled="true">Second pass</button>
+                   </div>`;
+
+            content.innerHTML = `
+                <div class="br-grid">
+                    <div class="br-col">
+                        <div class="br-title">Story Segments</div>
+                        <div class="br-box"><div class="br-scroll"><div class="br-story-list" id="br-story-list"></div></div></div>
+                    </div>
+                    <div class="br-col">
+                        <div class="br-title br-recall-title">
+                            <span>Recall Segments</span>
+                            <div class="br-pass-controls">${passControl}</div>
+                        </div>
+                        <div class="br-box"><div class="br-scroll"><div class="br-recall-list" id="br-recall-list"></div></div></div>
+                    </div>
+                </div>`;
+
+            // ---- story (rendered once; .matched highlight recomputed live) ----
+            const storyList = document.getElementById('br-story-list');
+            storyList.innerHTML = story.map(s => `
+                <div class="br-story-card" data-event="${s.n}">
+                    <div class="br-rail">${s.n}</div>
+                    <div class="br-story-text">${escapeHtml(s.text)}</div>
+                </div>`).join('');
+            const storyByEvent = {};
+            storyList.querySelectorAll('.br-story-card').forEach(c => storyByEvent[c.dataset.event] = c);
+
+            // Click a story segment to toggle its event into the currently selected
+            // recall segment's matches (kept deduped + ascending).
+            function toggleMatch(eventNum) {
+                const r = recall[activeIdx];
+                if (!r) return;
+                const list = parseMatches(r.matches);
+                const pos = list.indexOf(eventNum);
+                if (pos >= 0) list.splice(pos, 1); else list.push(eventNum);
+                r.matches = [...new Set(list)].sort((a, b) => a - b).join(', ');
+                renderRecall();
+                scheduleSave();
+            }
+            storyList.querySelectorAll('.br-story-card').forEach(c =>
+                c.addEventListener('click', () => toggleMatch(+c.dataset.event)));
+
+            // S1: story event shows the orange number/bar ONLY while the currently
+            //     selected recall segment lists it as a match (not permanent).
+            function updateStoryMatched() {
+                const set = new Set(parseMatches(recall[activeIdx] ? recall[activeIdx].matches : ''));
+                story.forEach(s => { const c = storyByEvent[s.n]; if (c) c.classList.toggle('matched', set.has(s.n)); });
+            }
+
+            const recallList = document.getElementById('br-recall-list');
+
+            // a segment counts as "rated" (dimmed once you leave it) when its
+            // current-pass task is done: pass 1 = first-pass confidence set,
+            // pass 2 = confidence set (matches must be valid in both).
+            function isRated(i) {
+                const r = recall[i];
+                if (!matchesValid(r)) return false;          // bad matches never count as rated
+                return currentPass === 'p1' ? r.conf1 !== null : r.conf !== null;
+            }
+
+            // A small I-beam tinted to hex, as a CSS cursor (graceful `text` fallback).
+            // encodeURIComponent encodes # / < > " so the unquoted url() stays valid.
+            function ibeamCursor(hex) {
+                const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="18" viewBox="0 0 12 18"><g fill="none" stroke="${hex}" stroke-width="1.5"><path d="M6 2v14"/><path d="M3 2h6"/><path d="M3 16h6"/></g></svg>`;
+                return `url(data:image/svg+xml,${encodeURIComponent(svg)}) 6 9, text`;
+            }
+
+            // Render a recall segment's text, splicing colored underlines for its
+            // highlight spans. The active+armed card also gets a colored I-beam cursor.
+            function renderRecallText(r, isActive) {
+                const text = r.text || '';
+                const hls = r.highlights || [];
+                const canDelete = isActive && currentPass === 'p2';
+                let inner;
+                if (!hls.length) {
+                    inner = escapeHtml(text);
+                } else {
+                    // Assign each span a "lane" via greedy interval partitioning so
+                    // overlapping spans stack on parallel underlines while disjoint
+                    // ones reuse lane 0 (single highlight => base offset, unchanged).
+                    const lane = new Map();
+                    const laneEnds = []; // laneEnds[l] = end of last span placed in lane l
+                    [...hls].sort((a, b) => a.start - b.start || a.end - b.end).forEach(h => {
+                        let l = 0;
+                        while (l < laneEnds.length && laneEnds[l] > h.start) l++;
+                        laneEnds[l] = h.end;
+                        lane.set(h, l);
+                    });
+                    // cut at every span edge; each slice carries one underline per
+                    // covering span (nested), offset by lane so they don't collide
+                    const pts = new Set([0, text.length]);
+                    hls.forEach(h => { pts.add(h.start); pts.add(h.end); });
+                    const bounds = [...pts].filter(p => p >= 0 && p <= text.length).sort((a, b) => a - b);
+                    let out = '';
+                    for (let j = 0; j < bounds.length - 1; j++) {
+                        const a = bounds[j], b = bounds[j + 1];
+                        if (b <= a) continue;
+                        let piece = escapeHtml(text.slice(a, b));
+                        // outer span = lowest lane, so deeper lanes sit further down
+                        hls.filter(h => h.start <= a && h.end >= b)
+                           .sort((x, y) => lane.get(y) - lane.get(x))
+                           .forEach(h => {
+                               const hex = CAT_HEX[h.cat] || '#888';
+                               const off = 3 + lane.get(h) * 4; // px below the baseline
+                               piece = `<span class="br-hl" style="text-decoration-color:${hex};text-underline-offset:${off}px">${piece}</span>`;
+                           });
+                        out += piece;
+                        // per-span delete ×: empty element (glyph via CSS ::before) so
+                        // Range.toString() skips it and selection offsets stay exact
+                        if (canDelete) hls.forEach((h, idx) => {
+                            if (h.end === b && BENCH_PILLS.some(p => p.hl && p.cat === h.cat))
+                                out += `<span class="br-hl-x" data-hl="${idx}" style="color:${CAT_HEX[h.cat] || '#888'}" title="Remove this span"></span>`;
+                        });
+                    }
+                    inner = out;
+                }
+                const cur = (isActive && armedCat) ? ` style="cursor:${ibeamCursor(CAT_HEX[armedCat] || '#888')}"` : '';
+                return `<div class="br-recall-text"${cur}>${inner}</div>`;
+            }
+
+            // Offsets {start,end} of the current selection if it lies inside the
+            // active segment's recall text and is non-empty; otherwise null.
+            function activeSelectionSpan() {
+                const card = recallList.querySelector(`.br-recall-card[data-idx="${activeIdx}"]`);
+                const textEl = card && card.querySelector('.br-recall-text');
+                if (!textEl) return null;
+                const sel = window.getSelection();
+                if (!sel || sel.isCollapsed || sel.rangeCount === 0) return null;
+                const range = sel.getRangeAt(0);
+                if (!textEl.contains(range.startContainer) || !textEl.contains(range.endContainer)) return null;
+                const pre = document.createRange();
+                pre.selectNodeContents(textEl);
+                pre.setEnd(range.startContainer, range.startOffset);
+                const start = pre.toString().length;
+                const len = sel.toString().length;
+                if (len <= 0) return null;
+                return { start, end: start + len };
+            }
+
+            // Add a span for cat on the active segment (a pill may hold several),
+            // merging it with any same-cat span it overlaps or touches, and drop
+            // the live selection.
+            function addHighlight(cat, span) {
+                const r = recall[activeIdx];
+                if (!r) return;
+                let start = span.start, end = span.end;
+                r.highlights = r.highlights.filter(h => {
+                    if (h.cat !== cat || h.end < start || h.start > end) return true;
+                    start = Math.min(start, h.start); end = Math.max(end, h.end);
+                    return false;
+                });
+                r.highlights.push({ cat, start, end });
+                const sel = window.getSelection();
+                if (sel) sel.removeAllRanges();
+            }
+
+            // Armed-pill path: a fresh selection marks the armed category. One
+            // listener (registered once below) drives this for the active segment.
+            function captureHighlight() {
+                if (!armedCat) return;
+                const span = activeSelectionSpan();
+                if (!span) return;
+                addHighlight(armedCat, span);
+                armedCat = null;
+                renderRecall();
+            }
+            document.addEventListener('mouseup', captureHighlight);
+
+            function renderRecall() {
+                // viewing a segment marks it visited -> rated for pass 1
+                if (recall[activeIdx]) recall[activeIdx].visited = true;
+                recallList.innerHTML = recall.map((r, i) => {
+                    const isActive = i === activeIdx;
+                    // rated drives both the accent number rail and (when inactive)
+                    // the dimming; the active segment is never dimmed
+                    const rated = isRated(i);
+                    const isDone = !isActive && rated;
+                    let controls = '';
+                    if (isActive) {
+                        const matchRow = `
+                            <div class="br-match-row">
+                                <span class="br-lbl">matches</span>
+                                <input class="br-match-input ${matchesValid(r) ? '' : 'invalid'}" value="${escapeHtml(r.matches)}" placeholder="e.g. 1, 2, 3">
+                            </div>`;
+                        // Comment pill + box and the confidence scale appear in BOTH passes.
+                        // Pass 1 shows only Broad summary + Meta; pass 2 adds the highlight
+                        // pills. Broad summary + Meta are plain toggles in both passes.
+                        // Confidence is bound to the pass-appropriate field: conf1 (p1) / conf (p2).
+                        const commentPill = `<span class="br-pill br-pill-comment ${r.commentOpen ? 'on' : ''}" data-cat="comment"><svg class="br-pen" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M11.5 1.5a1.414 1.414 0 0 1 2 2L5.5 11.5l-3 1 1-3 8-8z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/></svg>Add comment</span>`;
+                        const P1_CATS = ['summary', 'meta'];
+                        const ratingPills = BENCH_PILLS
+                            .filter(p => currentPass === 'p2' || P1_CATS.includes(p.cat))
+                            .map(p => {
+                                const hl = p.hl && currentPass === 'p2';
+                                // highlight pills only color while armed; their spans
+                                // are shown (and deleted via ×) in the text itself
+                                const on = hl ? armedCat === p.cat
+                                    : p.hl
+                                    ? (r.highlights.some(h => h.cat === p.cat) || r.on.includes(p.cat))
+                                    : r.on.includes(p.cat);
+                                const label = hl ? `<span class="br-pill-label">${p.label}</span>` : p.label;
+                                const hex = hl ? ` style="--hl-hex:${CAT_HEX[p.cat] || '#888'}"` : '';
+                                return `<span class="br-pill ${on ? 'on' : ''}" data-cat="${p.cat}" data-hl="${hl ? 1 : 0}"${hex}>${label}</span>`;
+                            }).join('');
+                        const pills = `<div class="br-pill-row">${ratingPills}${commentPill}</div>`;
+                        const commentBox = r.commentOpen ? `
+                            <textarea class="br-comment-box" rows="2" placeholder="Add your comment...">${escapeHtml(r.comment)}</textarea>` : '';
+                        const confVal = currentPass === 'p1' ? r.conf1 : r.conf;
+                        const cells = [1, 2, 3, 4, 5].map(v =>
+                            `<span class="br-conf-cell ${confVal === v ? 'sel' : ''}" data-val="${v}" title="${v} of 5">${v}</span>`).join('');
+                        const confidence = `
+                            <div class="br-confidence">
+                                <span class="br-conf-label">confidence</span>
+                                <span class="br-conf-end">low</span>
+                                <div class="br-conf-scale">${cells}</div>
+                                <span class="br-conf-end">high</span>
+                            </div>`;
+                        // order: 1 text (above), 2 matches, 3 pills (+comment box), 4 confidence
+                        controls = `<div class="br-controls">${matchRow}${pills}${commentBox}${confidence}</div>`;
+                    }
+                    // collapsed rated rows recap the full rating: matches + active
+                    // pills (incl. Comment) directly after the text, the pass's
+                    // confidence pinned to the right edge
+                    const badgeConf = currentPass === 'p1' ? r.conf1 : r.conf;
+                    // segments above the active one still missing this pass's
+                    // confidence get flagged (0 is a valid rating, so == null)
+                    const needsConf = i < activeIdx && badgeConf == null;
+                    let recapBadge = '', confBadge = '';
+                    if (!isActive && badgeConf != null) {
+                        const m = parseMatches(r.matches);
+                        const pillNames = BENCH_PILLS
+                            .filter(p => r.on.includes(p.cat) || r.highlights.some(h => h.cat === p.cat))
+                            .map(p => p.label);
+                        if (r.commentOpen) pillNames.push('Comment');
+                        const parts = [`matches: ${m.length ? m.join(', ') : 'none'}`];
+                        if (pillNames.length) parts.push(pillNames.join(', '));
+                        recapBadge = `<span class="br-recap">${parts.join(' · ')}</span>`;
+                        confBadge = `<span class="br-conf-badge">conf: ${badgeConf}</span>`;
+                    }
+                    return `
+                        <div class="br-recall-card ${isActive ? 'active' : ''} ${isDone ? 'done' : ''} ${rated ? 'rated' : ''} ${matchesValid(r) ? '' : 'invalid'} ${needsConf ? 'needs-conf' : ''}" data-idx="${i}" data-matches="${escapeHtml(r.matches)}">
+                            <div class="br-rail">${r.n}</div>
+                            <div class="br-recall-body">
+                                ${renderRecallText(r, isActive)}
+                                ${needsConf ? '<span class="br-conf-missing">rate confidence</span>' : ''}
+                                ${recapBadge}
+                                ${controls}
+                            </div>
+                            ${confBadge}
+                        </div>`;
+                }).join('') + `
+                    <div class="br-actions">
+                        <button type="button" class="br-action-btn" id="br-action-btn">${
+                            currentPass === 'p1' ? 'Finish first pass' : 'Confirm: Finished rating'}</button>
+                        <div class="br-action-msg" id="br-action-msg" role="status"></div>
+                    </div>`;
+                stickyActionMsg = false; // the message element was just rebuilt empty
+                wireRecall();
+                updateStoryMatched();
+            }
+
+            // Show a message under the action button (re-rendered each pass).
+            // sticky = survives the autosave's "Saved ✓" confirmation (which
+            // lands async, moments later, and would otherwise overwrite it);
+            // save errors still overwrite. Cleared on the next re-render.
+            let stickyActionMsg = false;
+            function showActionMsg(text, kind, sticky = false) {
+                const el = document.getElementById('br-action-msg');
+                if (!el) return;
+                el.textContent = text;
+                el.className = 'br-action-msg' + (kind ? ' ' + kind : '');
+                stickyActionMsg = sticky;
+            }
+
+            // Persist, then leave for the benchmark overview ('/' redirects to
+            // /benchmark). Shared by the post-pass "Back to overview" buttons.
+            // Awaits the save: navigating right away would abort the in-flight
+            // fetch and flash its "Could not save" error before the page unloads.
+            async function goToOverview() {
+                await flushSave();
+                window.location.href = '/';
+            }
+
+            // Replace the action footer's button(s). Each entry is [label, class,
+            // handler]; the message line below is preserved/reset by callers.
+            function renderActionButtons(buttons) {
+                const actions = recallList.querySelector('.br-actions');
+                if (!actions) return;
+                const row = document.createElement('div');
+                row.className = 'br-action-row';
+                buttons.forEach(([label, cls, handler]) => {
+                    const b = document.createElement('button');
+                    b.type = 'button';
+                    b.className = 'br-action-btn' + (cls ? ' ' + cls : '');
+                    b.textContent = label;
+                    b.addEventListener('click', handler);
+                    row.appendChild(b);
+                });
+                const btn = actions.querySelector('#br-action-btn');
+                if (btn) btn.remove();
+                actions.insertBefore(row, actions.querySelector('.br-action-msg'));
+            }
+
+            // Validate the current pass; on success confirm it and offer the way
+            // back to the overview (the second pass is unlocked by an admin, not
+            // from this page). Otherwise point them at the first segment still
+            // needing work.
+            function runPassAction() {
+                if (currentPass === 'p1') {
+                    const bad = recall.findIndex(r => r.conf1 === null);
+                    if (bad >= 0) {
+                        // flag the gap without selecting or scrolling away
+                        showActionMsg(`Recall segment ${recall[bad].n} hasn't been rated yet — set its confidence before finishing the first pass.`, 'err');
+                        return;
+                    }
+                    const badMatch = recall.findIndex(r => !matchesValid(r));
+                    if (badMatch >= 0) {
+                        showActionMsg(`Recall segment ${recall[badMatch].n} has matches outside the story segments — fix them before finishing the first pass.`, 'err');
+                        return;
+                    }
+                    flushSave();
+                    showActionMsg('First pass finished. ✓', 'ok', true);
+                    renderActionButtons([
+                        ['Back to overview', 'secondary', goToOverview],
+                    ]);
+                } else {
+                    const bad = recall.findIndex(r => r.conf === null);
+                    if (bad >= 0) {
+                        // flag the gap without selecting or scrolling away
+                        showActionMsg(`Recall segment ${recall[bad].n} hasn't been rated yet — set its confidence before finishing.`, 'err');
+                        return;
+                    }
+                    const badMatch = recall.findIndex(r => !matchesValid(r));
+                    if (badMatch >= 0) {
+                        showActionMsg(`Recall segment ${recall[badMatch].n} has matches outside the story segments — fix them before finishing.`, 'err');
+                        return;
+                    }
+                    flushSave();
+                    showActionMsg('All segments rated — finished. ✓', 'ok', true);
+                    renderActionButtons([
+                        ['Back to overview', 'secondary', goToOverview],
+                    ]);
+                }
+            }
+
+            function wireRecall() {
+                recallList.querySelectorAll('.br-recall-card').forEach(card => {
+                    card.addEventListener('click', () => {
+                        const i = +card.dataset.idx;
+                        if (i === activeIdx) return;
+                        activeIdx = i;
+                        armedCat = null; // arming is transient to the active segment
+                        renderRecall();
+                        flushSave(); // moving on -> persist
+                    });
+                });
+
+                // pills: Comment toggles its box; plain tags (Summary, Meta)
+                // toggle on/off; highlight pills mark the live selection or arm/disarm
+                // (spans are removed via the × after each span in the text).
+                recallList.querySelectorAll('.br-pill').forEach(p => p.addEventListener('click', e => {
+                    e.stopPropagation();
+                    const i = +p.closest('.br-recall-card').dataset.idx;
+                    const cat = p.dataset.cat;
+                    const isHl = p.dataset.hl === '1';
+                    if (cat === 'comment') {
+                        recall[i].commentOpen = !recall[i].commentOpen;
+                    } else if (isHl) {
+                        const r = recall[i];
+                        r.on = r.on.filter(c => c !== cat); // clear any fallback checked-without-span state
+                        const span = (i === activeIdx) ? activeSelectionSpan() : null;
+                        if (span) {                                            // mark a live selection directly
+                            addHighlight(cat, span);
+                            armedCat = null;
+                        } else if (armedCat === cat) armedCat = null;          // cancel arming
+                        else armedCat = cat;                                   // arm another span (replaces other)
+                    } else {
+                        // effective "on" includes legacy spans from when Meta was a
+                        // highlight pill in pass 2 — toggling off clears those too
+                        const r = recall[i];
+                        const wasOn = r.on.includes(cat) || r.highlights.some(h => h.cat === cat);
+                        r.on = r.on.filter(c => c !== cat);
+                        r.highlights = r.highlights.filter(h => h.cat !== cat);
+                        if (!wasOn) r.on.push(cat);
+                    }
+                    renderRecall();
+                    scheduleSave();
+                }));
+
+                // per-span × — drop just that span (mousedown suppressed so it
+                // doesn't start a text selection)
+                recallList.querySelectorAll('.br-hl-x').forEach(x => {
+                    x.addEventListener('mousedown', e => e.preventDefault());
+                    x.addEventListener('click', e => {
+                        e.stopPropagation();
+                        const r = recall[activeIdx];
+                        if (!r) return;
+                        r.highlights.splice(+x.dataset.hl, 1);
+                        renderRecall();
+                        scheduleSave();
+                    });
+                });
+
+                // Keep a live text selection alive when a highlight pill is pressed
+                // (pills are user-select:none, so preventDefault stops the selection
+                // from being cleared) — the click then marks the selection directly.
+                recallList.querySelectorAll('.br-pill[data-hl="1"]').forEach(p => p.addEventListener('mousedown', e => {
+                    if (!window.getSelection().isCollapsed) e.preventDefault();
+                }));
+
+                // confidence — set the value (both passes). p1 -> confidence_1, p2 -> confidence.
+                recallList.querySelectorAll('.br-conf-cell').forEach(cell => cell.addEventListener('click', e => {
+                    e.stopPropagation();
+                    rateActive(+cell.dataset.val);
+                }));
+
+                // comment box — keep editing without collapsing; persisted on save
+                recallList.querySelectorAll('.br-comment-box').forEach(box => {
+                    box.addEventListener('click', e => e.stopPropagation());
+                    box.addEventListener('input', () => {
+                        recall[+box.closest('.br-recall-card').dataset.idx].comment = box.value;
+                        scheduleSave();
+                    });
+                });
+
+                // matches input — don't collapse while editing; keep hover-linking + story highlight live
+                recallList.querySelectorAll('.br-match-input').forEach(inp => {
+                    inp.addEventListener('click', e => e.stopPropagation());
+                    inp.addEventListener('input', () => {
+                        const card = inp.closest('.br-recall-card');
+                        recall[+card.dataset.idx].matches = inp.value;
+                        card.dataset.matches = inp.value;
+                        const ok = matchesValid(recall[+card.dataset.idx]);
+                        inp.classList.toggle('invalid', !ok);
+                        card.classList.toggle('invalid', !ok);
+                        updateStoryMatched();
+                        scheduleSave();
+                    });
+                });
+
+                // pass action button (advance from p1 / confirm at p2)
+                const actionBtn = recallList.querySelector('#br-action-btn');
+                if (actionBtn) actionBtn.addEventListener('click', runPassAction);
+            }
+
+            // Reflect the (server-locked) pass in the page chrome: body accent
+            // classes + which pass-indicator button reads as active.
+            function applyPass() {
+                document.body.classList.toggle('pass-1', currentPass === 'p1');
+                document.body.classList.toggle('pass-2', currentPass === 'p2');
+                document.querySelectorAll('.br-ps-btn').forEach(b => b.classList.toggle('active', b.dataset.pass === currentPass));
+                renderRecall();
+            }
+
+            // Set the active segment's confidence (p1 -> conf1, p2 -> conf). Shared by
+            // the confidence click and the 1-5 keys so both passes behave identically.
+            function rateActive(v) {
+                if (currentPass === 'p1') recall[activeIdx].conf1 = v;
+                else recall[activeIdx].conf = v;
+                renderRecall();
+                flushSave(); // confirming a value -> persist immediately
+            }
+
+            // Digit 1-5 = set confidence, Space = advance to the next segment
+            // (both passes). Ignored while typing in an input/textarea/
+            // contentEditable so the comment box and matches input still take
+            // digits and spaces normally; Space also skips buttons so it keeps
+            // activating a focused action button.
+            document.addEventListener('keydown', (e) => {
+                const t = e.target;
+                if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+                if (e.key === ' ') {
+                    if (t && t.tagName === 'BUTTON') return;
+                    e.preventDefault(); // don't scroll the page
+                    if (activeIdx >= recall.length - 1) return; // last segment: nowhere to go
+                    activeIdx++;
+                    armedCat = null; // arming is transient to the active segment
+                    renderRecall();
+                    flushSave(); // moving on -> persist
+                    const card = recallList.querySelector(`.br-recall-card[data-idx="${activeIdx}"]`);
+                    if (card) card.scrollIntoView({ block: 'nearest' });
+                    return;
+                }
+                const v = Number(e.key);
+                if (!Number.isInteger(v) || v < 1 || v > 5) return;
+                e.preventDefault();
+                rateActive(v);
+            });
+
+            updateStoryMatched();
+            applyPass();
+            // size the Story/Recall boxes down to the window bottom (zoom-aware)
+            requestAnimationFrame(fitInspectionViewports);
+        }
+
         function renderContent(data) {
+            // Benchmark mode (`narraters serve --benchmark`) gets a dedicated two-pass
+            // rater view (Mockup I); it bypasses the shared tabbed inspection UI.
+            if (data.benchmark) { renderBenchmarkRating(data); return; }
             const content = document.getElementById('content');
             const hasStoryReference = !!(data.story_transcript || (data.story_events && data.story_events.length > 0));
+            // Benchmark mode: a matching-only screen. Suppress every tab except Recall
+            // Matching (the matched tab's left panel still reads data.story_events directly).
+            const benchmark = !!data.benchmark;
             // Story Segments tab: full story text (left) + segmented events (right). Show whenever the
             // pipeline includes story or recall-parse / recall-match, even if step0 is not in the panel.
-            const showStoryEvents = stepInPanel(['step0', 'step1', 'step2', 'step3']) && (
+            const showStoryEvents = !benchmark && stepInPanel(['step0', 'step1', 'step2', 'step3']) && (
                 hasStoryReference ||
                 stepParam === 'step0' ||
                 stepParam === 'step2' ||
                 stepParam === 'step3'
             );
-            const showAudio = data.audio_file && stepInPanel(['step0_audio', 'step0_story_audio']);
+            const showAudio = !benchmark && data.audio_file && stepInPanel(['step0_audio', 'step0_story_audio']);
             // Recall-only tabs (correct / parse / match) are per-subject concepts; never show them
             // in story context, where they render as empty/confusing dead-ends.
-            const showRawProcessed = !isStory && stepInPanel(['step1']);
+            const showRawProcessed = !benchmark && !isStory && stepInPanel(['step1']);
             // parsed_texts can be null if the file is missing from the API search path while the
             // dashboard still shows complete — still show the tab when inspecting this step.
-            const showSegmented = !isStory && stepInPanel(['step2']) && (data.parsed_texts != null || stepParam === 'step2');
+            const showSegmented = !benchmark && !isStory && stepInPanel(['step2']) && (data.parsed_texts != null || stepParam === 'step2');
             const showMatched = !isStory && stepInPanel(['step3']);
-            const showCausalMatrix = data.story_events && data.story_events.length > 0 && stepInPanel(['step0_causal']);
-            const showCausalMatrixMissing = stepInPanel(['step0_causal']) && !(data.story_events && data.story_events.length > 0);
+            const showCausalMatrix = !benchmark && data.story_events && data.story_events.length > 0 && stepInPanel(['step0_causal']);
+            const showCausalMatrixMissing = !benchmark && stepInPanel(['step0_causal']) && !(data.story_events && data.story_events.length > 0);
             let initialTab = getInitialTab();
             if (stepParam === 'step0_causal') {
                 if (showCausalMatrix) initialTab = 'causal-matrix';
@@ -2623,7 +3633,8 @@
                 initialTab = orderedTabs[0].id;
             }
 
-            let html = `
+            // Benchmark mode: a single-task screen — drop the tab bar entirely.
+            let html = benchmark ? '' : `
                 <div class="tabs">
                     ${orderedTabs.map(t => `<button class="tab ${initialTab === t.id ? 'active' : ''}" onclick="showTab('${t.id}')">${t.label}</button>`).join('')}
                 </div>
@@ -2922,7 +3933,7 @@
                     <div id="matched" class="tab-content ${initialTab === 'matched' ? 'active' : ''}">
                         <div class="story-rated-container">
                             <div class="story-panel">
-                                ${panelVersionBarMarkup('Story segmentation file', 'story-events')}
+                                ${benchmark ? '' : panelVersionBarMarkup('Story segmentation file', 'story-events')}
                                 <h2>Story Segments</h2>
                                 <div class="story-scrollable">
                                     ${hasStoryEvents ? `
@@ -2949,13 +3960,15 @@
                                 </div>
                             </div>
                             <div class="rated-panel">
-                                ${panelVersionBarMarkup('Recall / rated file', 'recall-pipeline')}
+                                ${benchmark ? '' : panelVersionBarMarkup('Recall / rated file', 'recall-pipeline')}
+                                ${benchmark ? '' : `
                                 <div id="matched-notification" class="story-events-notification hidden">
                                     <button class="story-events-notification-close" onclick="dismissNotification('matched-notification-dismissed')" title="Dismiss">×</button>
                                     <strong>Matching Recall to Story Segments:</strong> Click a recall segment on the right to select it (it stays highlighted), then click story events on the left to add or remove them — scroll the left list to reach more, and click the segment again to deselect. You can still drag events onto a segment or type event numbers (e.g., "1, 2, 3"). Turn on <strong>Further ratings</strong> at the top to add per-segment <strong>Summary / Error / Confabulation</strong> checkboxes; they unlock only after you scroll to the bottom and click the red <strong>Further ratings</strong> button, and each is exported as its own column. Story events already matched somewhere appear faded on the left.
                                 </div>
+                                `}
                                 <h2>Recall Segments with Matched Events</h2>
-                                ${recallSegments && hasStoryEvents ? `
+                                ${!benchmark && recallSegments && hasStoryEvents ? `
                                 <div class="further-ratings-toggle">
                                     <label title="Add per-segment Summary / Error / Confabulation ratings, exported as separate columns.">
                                         <input type="checkbox" id="further-ratings-master" onchange="toggleFurtherRatings(this.checked)">
@@ -3016,7 +4029,7 @@
                                         `;
                                         }).join('')}
                                     </div>
-                                    ${hasStoryEvents ? `
+                                    ${!benchmark && hasStoryEvents ? `
                                     <button type="button" id="further-ratings-confirm" class="further-ratings-confirm" onclick="enableFurtherRatingsCheckboxes()" hidden>Further ratings</button>
                                     ` : ''}
                                     ` : `
@@ -3027,7 +4040,9 @@
                                 </div>
                                 ${recallSegments && hasStoryEvents ? `
                                 <div style="flex-shrink: 0; margin-top: 15px;">
-                                    <button id="export-rated" class="export-button" disabled data-export-path="${escapeHtml(String((data.default_export_paths && data.default_export_paths.rated) || ''))}" onclick="showExportModal('rated', '', function(path){ saveRatedEvents(path); }, this)">Export Edited File</button>
+                                    ${benchmark
+                                        ? `<button id="export-rated" class="export-button" disabled onclick="saveRatedEvents('')">Save annotations</button>`
+                                        : `<button id="export-rated" class="export-button" disabled data-export-path="${escapeHtml(String((data.default_export_paths && data.default_export_paths.rated) || ''))}" onclick="showExportModal('rated', '', function(path){ saveRatedEvents(path); }, this)">Export Edited File</button>`}
                                     <div id="save-rated-status" class="save-status"></div>
                                 </div>
                                 ` : ''}
@@ -3578,7 +4593,7 @@
         // solve for the height that makes the document exactly viewport-tall.
         function fitInspectionViewports() {
             var se = document.scrollingElement || document.documentElement;
-            document.querySelectorAll('.side-by-side-container, .causal-tab-layout, .story-rated-container').forEach(function(el) {
+            document.querySelectorAll('.side-by-side-container, .causal-tab-layout, .story-rated-container, .br-grid').forEach(function(el) {
                 el.style.height = '';
                 var natural = el.offsetHeight;
                 if (!natural) return; // hidden tab; fitted again when shown
@@ -4563,6 +5578,9 @@
         // per-segment checkboxes have been unlocked via the red end-of-list button.
         let furtherRatingsOn = false;
         let furtherRatingsUnlocked = false;
+        // Benchmark mode (narraters serve --benchmark): a stripped-down matching-only
+        // screen. Set from the /api/subject payload's `benchmark` flag in loadSubjectData().
+        let isBenchmark = false;
         // Per-segment, per-rating selected text fragments:
         // segSpans[segmentIndex] = {summary: [...], error: [...], confabulation: [...]}.
         let segSpans = {};
@@ -4570,6 +5588,29 @@
         let activeRatingTarget = null;
         // Per-segment free-text comment: segComments[segmentIndex] = string.
         let segComments = {};
+
+        // ---- Activity heartbeat (admin activity panel) -------------------------
+        // Pings /api/activity/ping about once a minute while this tab is visible,
+        // so the admin panel can show when and how long raters have the window
+        // open. Fire-and-forget: failures are swallowed.
+        (function () {
+            const INTERVAL_MS = 60000;
+            let lastPing = 0;
+            function ping() {
+                if (document.visibilityState !== 'visible') return;
+                if (Date.now() - lastPing < INTERVAL_MS - 5000) return;
+                lastPing = Date.now();
+                fetch('/api/activity/ping', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ page: 'subject' }),
+                    keepalive: true,
+                }).catch(() => {});
+            }
+            ping();
+            setInterval(ping, INTERVAL_MS);
+            document.addEventListener('visibilitychange', ping);
+        })();
 
         // ---- Per-step user-operation recorder (telemetry) ----------------------
         // Records the rater's operations on the inspection page — one session per
@@ -4666,13 +5707,38 @@
             } catch (e) { /* telemetry must never break an export */ }
         }
         // Further-rating columns, in display order. Rows of three in the UI grid:
-        // [summary, error, confabulation] then [opinion, inference, meta].
-        const RATING_KEYS = ['summary', 'error', 'confabulation', 'opinion', 'inference', 'meta'];
+        // [summary, error, confabulation] then [opinion, distortion, inference, meta].
+        const RATING_KEYS = ['summary', 'error', 'confabulation', 'opinion', 'distortion', 'inference', 'meta'];
         const RATING_LABELS = {
             summary: 'Summary', error: 'Error', confabulation: 'Confabulation',
-            opinion: 'Opinion', inference: 'Inference', meta: 'Meta'
+            opinion: 'Opinion', distortion: 'Distortion', inference: 'Inference', meta: 'Meta'
         };
         function ratingLabel(k) { return RATING_LABELS[k] || (k.charAt(0).toUpperCase() + k.slice(1)); }
+        // Benchmark rating pills: own order + labels (decoupled from RATING_KEYS so
+        // the normal view is untouched). hl = highlight-to-span pill; non-hl = plain toggle.
+        const BENCH_MODE = {{ 'true' if benchmark else 'false' }};
+        const BENCH_PILLS = BENCH_MODE ? [
+            { cat: 'summary',       label: 'Broad summary', hl: false },
+            { cat: 'distortion',    label: 'Distortion',    hl: true  },
+            { cat: 'error',         label: 'Factual error', hl: true  },
+            { cat: 'confabulation', label: 'Confabulation', hl: true  },
+            { cat: 'inference',     label: 'Inference',     hl: true  },
+            { cat: 'opinion',       label: 'Opinion',       hl: true  },
+            { cat: 'meta',          label: 'Meta',          hl: false },
+        ] : [
+            { cat: 'summary',       label: 'Summary',       hl: false },
+            { cat: 'distortion',    label: 'Distortion',    hl: true  },
+            { cat: 'error',         label: 'Factual error', hl: true  },
+            { cat: 'confabulation', label: 'Confabulation', hl: true  },
+            { cat: 'inference',     label: 'Inference',     hl: true  },
+            { cat: 'opinion',       label: 'Opinion',       hl: true  },
+            { cat: 'meta',          label: 'Meta',          hl: true  },
+        ];
+        // Hex (not var()) so the same value drives the inline underline color AND the
+        // SVG data-URI cursor, which can't read CSS variables.
+        const CAT_HEX = { summary:'#6c63ff', error:'#ef4444', confabulation:'#f59e0b',
+                          inference:'#3b82f6', opinion:'#ff00ff', distortion:'#22c55e',
+                          meta:'#8890a8' };
         // What each rating means (HTML; shown one-per-step in the further-ratings tutorial
         // and, stripped to plain text, as each checkbox's hover tooltip).
         const RATING_MEANINGS = {
@@ -4681,6 +5747,7 @@
             confabulation: '<strong>Fabricated information</strong> not present in the original story.<br><em>E.g. &ldquo;…the ghost was screaming boo&rdquo; — but no screaming was mentioned in the story.</em>',
             inference: '<strong>Plausible but unmentioned details</strong> drawn from prior knowledge or reasonable interpretation.<br><em>E.g. recall says &ldquo;she opened the door and walked up the stairs&rdquo; when the story only said &ldquo;from the garden she walked up to the first floor&rdquo;.</em>',
             opinion: 'The segment <strong>evaluates actions or the story from the participant&rsquo;s own perspective</strong>.<br><em>E.g. &ldquo;I do not like this character&rdquo;, &ldquo;that was so nice of her to do&rdquo;.</em>',
+            distortion: 'The segment describes a story event <strong>vaguely or imprecisely</strong> without contradicting it.<br><em>E.g. &ldquo;something happened at school&rdquo; when the story described a specific fight in the cafeteria.</em>',
             meta: 'The segment <strong>refers to something outside the story</strong>.<br><em>E.g. &ldquo;I&rsquo;m done&rdquo;, &ldquo;Should I start now?&rdquo;.</em>'
         };
         function ratingMeaningPlain(k) {
@@ -8194,7 +9261,16 @@
                 
                 const response = await fetch(url);
                 const data = await response.json();
-                
+
+                // Benchmark: an unsafe rater name can't be used as a save path.
+                // Block rating entirely and tell the rater to contact the admin.
+                if (!response.ok && data && data.error_code === 'bad_username') {
+                    window.alert(data.error || 'Your account name is not valid for rating. Please contact the admin.');
+                    const content = document.getElementById('content');
+                    if (content) content.innerHTML = `<div class="error-message" style="padding:2rem">${data.error || 'Your account name is not valid for rating. Please contact the admin.'}</div>`;
+                    return;
+                }
+
                 rawText = data.raw_recall || '';
                 correctedText = data.corrected_text || '';
                 ratedTextsData = data.rated_texts || [];
@@ -8227,6 +9303,13 @@
                 // were rated before).
                 furtherRatingsOn = originalRatings.some(r => RATING_KEYS.some(k => r[k]) || (r.comment || ''));
                 furtherRatingsUnlocked = furtherRatingsOn;
+                // Benchmark mode: per-segment "further ratings" are always on and unlocked
+                // (no master toggle, no end-of-list unlock button).
+                isBenchmark = !!data.benchmark;
+                if (isBenchmark) {
+                    furtherRatingsOn = true;
+                    furtherRatingsUnlocked = true;
+                }
                 
                 if (data.available_versions) {
                     availableVersions = data.available_versions;
@@ -8265,7 +9348,7 @@
                         showNotification('raw-processed-notification', 'raw-processed-notification-dismissed');
                     } else if (initialTab === 'segmented') {
                         showNotification('segmented-notification', 'segmented-notification-dismissed');
-                    } else if (initialTab === 'matched') {
+                    } else if (initialTab === 'matched' && !isBenchmark) {
                         showNotification('matched-notification', 'matched-notification-dismissed');
                     }
                 }, 100);
@@ -8651,6 +9734,8 @@
         // replaces the old icon and start() teardown+rebuild keeps state clean.
         function setupSubjectTutorial() {
             if (!window.Tutorial) return;
+            // Benchmark mode: no tutorial on first visit and no '?' toggle icon.
+            if (isBenchmark) return;
             var tabKey = _currentSubjectTabKey();
             var pageKey = 'subject:' + tabKey;
             var steps = _currentSubjectTabSteps();

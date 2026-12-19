@@ -4,6 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Narrative Processing Pipeline Configuration</title>
+    <link rel="icon" type="image/png" sizes="32x32" href="/static/favicon/favicon-32x32.png">
+    <link rel="icon" type="image/png" sizes="16x16" href="/static/favicon/favicon-16x16.png">
+    <link rel="shortcut icon" href="/static/favicon/favicon.ico">
+    <link rel="apple-touch-icon" sizes="180x180" href="/static/favicon/apple-touch-icon.png">
+    <link rel="manifest" href="/static/favicon/site.webmanifest">
     <script src="/static/theme-manager.js"></script>
     <script src="/static/zoom-controls.js"></script>
     <style>
@@ -1340,20 +1345,41 @@
             border-color: var(--acc);
             color: var(--t1);
         }
-        
+
+        /* Log out button rendered inside the Settings modal (normal flow, not
+           the fixed top-bar .logout-btn). */
+        .settings-logout-btn {
+            display: inline-block;
+            padding: 9px 16px;
+            background: var(--bg2);
+            border: 1px solid var(--bdr);
+            color: var(--t1);
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all var(--tr);
+        }
+
+        .settings-logout-btn:hover {
+            background: var(--bg3);
+            border-color: var(--red, #ef4444);
+            color: var(--t0);
+        }
+
         ::-webkit-scrollbar {
             width: 6px;
         }
-        
+
         ::-webkit-scrollbar-thumb {
             background: var(--bdr);
             border-radius: 3px;
         }
-        
+
         ::-webkit-scrollbar-thumb:hover {
             background: var(--bdr2);
         }
-        
+
         /* Settings Icon */
         .settings-icon {
             position: fixed;
@@ -1598,6 +1624,15 @@
                 <br>
                 <a href="{{ narraters_bug_url }}" target="_blank" rel="noopener noreferrer" style="color: var(--acc, #6c63ff); font-size: 0.9em;">Report a bug</a>
             </div>
+            {% if current_user.is_authenticated %}
+            <div class="settings-section">
+                <div class="settings-section-title">Account</div>
+                <p style="margin: 0 0 10px 0; font-size: 0.9em; line-height: 1.45; color: var(--t2, #8890a8);">
+                    Signed in as <strong>{{ logged_in_username or 'unknown' }}</strong>.
+                </p>
+                <button class="settings-logout-btn" onclick="handleAccountLogout()">Log out</button>
+            </div>
+            {% endif %}
             <div class="settings-modal-actions">
                 <button class="settings-btn settings-btn-cancel" onclick="closeSettings()">Cancel</button>
                 <button class="settings-btn settings-btn-confirm" onclick="confirmSettings()">Confirm</button>
@@ -1742,6 +1777,7 @@
             
             <div class="pipeline-canvas">
                 <div class="canvas-title">Pipeline Flow</div>
+                {% if not require_auth %}
                 <div class="rater-card">
                     <label for="rater-name-input">Rater name</label>
                     <div class="rater-hint">
@@ -1756,6 +1792,7 @@
                                 onclick="rollRaterName()">🎲</button>
                     </div>
                 </div>
+                {% endif %}
                 <div class="pipeline-steps" id="pipeline-steps">
                     <div class="pipeline-step empty" data-drop-zone="true" data-position="0">
                         <div class="drop-zone-label" style="text-align: center; color: var(--t3);">
@@ -2814,6 +2851,10 @@
         }
 
         // --- Rater name (replaces login) ---------------------------------
+        // In production (forced login) the rater is pinned to the logged-in
+        // account: the field is hidden and the name is set server-side.
+        const REQUIRE_AUTH = {{ 'true' if require_auth else 'false' }};
+
         function getRaterName() {
             const el = document.getElementById('rater-name-input');
             return el ? el.value.trim() : '';
@@ -2825,7 +2866,8 @@
         // we start blank as before.
         function initRaterName() {
             const el = document.getElementById('rater-name-input');
-            if (!el) return;
+            // Production hides the field; the rater is pinned to the account.
+            if (!el) { updateConfirmState(); return; }
             const reconfigure = new URLSearchParams(window.location.search).get('edit') === '1';
             if (reconfigure) {
                 // Ask the server for the active rater (the session is the
@@ -2873,7 +2915,8 @@
         function updateConfirmState() {
             const btn = document.getElementById('confirm-btn');
             const raterCard = document.querySelector('.rater-card');
-            const hasName = getRaterName().length > 0;
+            // Production pins the rater to the account, so there is no name to enter.
+            const hasName = REQUIRE_AUTH || getRaterName().length > 0;
             if (raterCard) {
                 raterCard.classList.toggle('needs-attention', !hasName);
             }
@@ -3490,7 +3533,8 @@
         
         async function confirmPipeline() {
             const raterName = getRaterName();
-            if (!raterName) {
+            // Production pins the rater to the account; only the local flow needs a name.
+            if (!REQUIRE_AUTH && !raterName) {
                 alert('Please enter a rater name (you may use a dummy name).');
                 return;
             }
@@ -3504,17 +3548,20 @@
 
             try {
                 // 1) Register the rater name for this session (labels edit files).
-                const raterResp = await fetch('/api/set-rater', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ rater_name: raterName })
-                });
-                const raterData = await raterResp.json();
-                if (!raterData.success) {
-                    alert('Error setting rater name: ' + (raterData.error || 'Unknown error'));
-                    if (btn) { btn.textContent = 'Continue'; }
-                    updateConfirmState();
-                    return;
+                //    Skipped in production, where the rater is the account name.
+                if (!REQUIRE_AUTH) {
+                    const raterResp = await fetch('/api/set-rater', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ rater_name: raterName })
+                    });
+                    const raterData = await raterResp.json();
+                    if (!raterData.success) {
+                        alert('Error setting rater name: ' + (raterData.error || 'Unknown error'));
+                        if (btn) { btn.textContent = 'Continue'; }
+                        updateConfirmState();
+                        return;
+                    }
                 }
 
                 // 2) Save the pipeline configuration.
@@ -3565,6 +3612,18 @@
                 }
             } catch (error) {
                 console.error('Logout error:', error);
+                window.location.href = '/login';
+            }
+        }
+
+        // "Log out" (settings) — ends the authenticated session and returns to
+        // the login page. Only shown when app-level auth is enabled.
+        async function handleAccountLogout() {
+            try {
+                await fetch('/api/logout', { method: 'POST' });
+            } catch (error) {
+                console.error('Logout error:', error);
+            } finally {
                 window.location.href = '/login';
             }
         }

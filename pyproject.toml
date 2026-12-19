@@ -1,12 +1,13 @@
 [project]
 name = "narRaters"
-version = "0.3.19"
+version = "0.4.6"
 description = "AI-assisted narrative processing with human-screening — pipeline + web UI for audio/text narratives."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { file = "LICENSE" }
 authors = [
     { name = "Xian Li", email = "xianl.cogneuro@gmail.com" },
+    { name = "Gabriel Kressin Palacios", email = "gkressi1@jhu.edu"}
 ]
 keywords = [
     "narrative",
@@ -34,6 +35,7 @@ classifiers = [
 
 dependencies = [
     "flask>=2.3.0",
+    "flask-login>=0.6.3",
     "pandas>=1.5.0",
     "openpyxl>=3.0.0",
     "pyspellchecker>=0.7.0",
@@ -64,12 +66,17 @@ local-llm = [
     "accelerate>=0.26",
 ]
 match = [
-    "rmatch>=0.3.2",
+    # rmatch temporarily removed; re-add "rmatch>=0.3.2" to re-enable.
+]
+# Production hosting (VPS): a real WSGI server for `narraters serve --production`.
+# Local use does not need this — the default `narraters serve` uses Flask's
+# built-in dev server. See HOSTING.md.
+deploy = [
+    "waitress>=3.0.0",
 ]
 all = [
     "anthropic>=0.34.0",
     "openai>=1.0.0",
-    "rmatch>=0.3.2",
 ]
 
 [project.scripts]
@@ -119,6 +126,10 @@ packages = ["src/narraters"]
 "data/4_recall_audio/.gitkeep" = "narraters/data/4_recall_audio/.gitkeep"
 "data/5_recall_texts" = "narraters/data/5_recall_texts"
 "output" = "narraters/output"
+# Answer keys for the benchmark training recalls (/admin/check). Read-only, so
+# they are safe in site-packages; bundling them means a hosted install needs no
+# rsync to grade training work (see BENCHMARK_TRAINING_KEY_DIR in the server).
+"data/benchmark/training_key" = "narraters/data/benchmark/training_key"
 
 [tool.hatch.build.targets.sdist]
 include = [
@@ -133,6 +144,7 @@ include = [
     "data/3_story_events",
     "data/4_recall_audio/.gitkeep",
     "data/5_recall_texts",
+    "data/benchmark/training_key",
     "output",
     "README.md",
     "LICENSE",

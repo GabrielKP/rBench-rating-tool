@@ -299,6 +299,7 @@ The app runs at **`http://127.0.0.1:5000`**. First visit opens **pipeline config
 | `--host` | `127.0.0.1` | Bind address; use `0.0.0.0` only on a **trusted** network |
 | `--no-browser` | off | Do not open a browser tab (SSH, headless) |
 | `--debug` | off | Flask debug / auto-reload while hacking on the server |
+| `--production` | off | Serve via Waitress (a real WSGI server) for VPS hosting behind a TLS proxy — needs `pip install "narraters[deploy]"`. See [`HOSTING.md`](HOSTING.md). |
 
 ```bash
 narraters serve --port 8080 --no-browser
@@ -666,6 +667,7 @@ Bundled examples: **`pieman_edited`**, **`the_siren`** — see [Example input/ou
 - **[`tutorials/narRater_data-prep_Guide.mp4`](tutorials/narRater_data-prep_Guide.mp4)** — short data-prep video: for each pipeline step, where to put its required input file, what the file contains, and what the app shows once it's detected.
 - **[`tutorials/narRater_Tutorial.pdf`](tutorials/narRater_Tutorial.pdf)** — illustrated, click-by-click tour of the web UI; good next step after [Installation](#installation).
 - **[`SETUP_API.md`](SETUP_API.md)** — API keys for Anthropic, OpenAI, and Hugging Face; which pipeline steps need which.
+- **[`HOSTING.md`](HOSTING.md)** — deploy narRaters on a VPS with a domain, HTTPS via Caddy, and systemd auto-restart.
 - **[`scripts/prompt/README.md`](scripts/prompt/README.md)** — prompt template conventions for LLM-backed methods.
 
 ---

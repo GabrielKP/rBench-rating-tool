@@ -26,7 +26,12 @@ import sys
 from pathlib import Path
 
 from narraters import __version__
-from narraters.paths import ensure_repo_on_path, prepare_serve_workspace, repo_root, scripts_dir
+from narraters.paths import (
+    ensure_repo_on_path,
+    prepare_serve_workspace,
+    repo_root,
+    scripts_dir,
+)
 from narraters.runtime_install import (
     prepare_cli_correct,
     prepare_cli_match,
@@ -220,6 +225,7 @@ def cmd_rate(args: argparse.Namespace, extra: list[str]) -> int:
 def cmd_serve(args: argparse.Namespace, extra: list[str]) -> int:
     """Launch the Flask web UI in-process."""
     import importlib.util
+    import getpass
 
     ensure_repo_on_path()
     seeded = prepare_serve_workspace()
@@ -229,6 +235,34 @@ def cmd_serve(args: argparse.Namespace, extra: list[str]) -> int:
     if not server_script.exists():
         print(f"narraters: server script not found: {server_script}", file=sys.stderr)
         return 2
+
+    benchmark = getattr(args, "benchmark", False)
+    if benchmark:
+        # Switch the landing page from the pipeline config to the text-matching
+        # benchmark overview. The server module reads NARRATERS_BENCHMARK at
+        # import time, so set it before exec below.
+        os.environ["NARRATERS_BENCHMARK"] = "1"
+
+    production = getattr(args, "production", False)
+    if production:
+        # Enforce app-level login in production. The server module reads
+        # NARRATERS_REQUIRE_AUTH at import time, so set it before exec below.
+        os.environ["NARRATERS_REQUIRE_AUTH"] = "1"
+
+    if benchmark and not production:
+        # Without login every rater's session falls back to the same OS username
+        # (getpass.getuser()), so multiple raters read/write the same
+        # benchmark/rated/<name>/ tree and silently overwrite each other.
+        _RED, _RESET = "\033[1;31m", "\033[0m"
+        print(
+            f"{_RED}WARNING: --benchmark is not meant to run without --production.{_RESET}\n"
+            f"{_RED}         Without login every rater resolves to the same username "
+            f"({getpass.getuser()!r}) and they will overwrite each other's saved "
+            f"ratings.{_RESET}\n"
+            f"{_RED}         Re-run with --production (and create accounts via "
+            f"'narraters users add <name>') for multi-rater use.{_RESET}",
+            file=sys.stderr,
+        )
 
     # Load server/web-interface.py as a module (its filename has a hyphen so
     # we can't use a regular import statement).
@@ -258,11 +292,21 @@ def cmd_serve(args: argparse.Namespace, extra: list[str]) -> int:
             file=sys.stderr,
         )
 
-    if not args.no_browser:
-        _open_browser_when_ready(host, port)
+    if production and not module.load_users():
+        print(
+            "⚠️  Production login is on but no accounts exist yet. Create one with:\n"
+            "       narraters users add <name>",
+            file=sys.stderr,
+        )
+
+    landing_path = "/benchmark" if benchmark else "/pipeline-config"
+
+    if not args.no_browser and not production:
+        _open_browser_when_ready(host, port, landing_path)
 
     browse_host = _loopback_browser_host(host)
-    print(f"narRaters web UI starting on http://{browse_host}:{port}/pipeline-config")
+    if not production:
+        print(f"narRaters web UI starting on http://{browse_host}:{port}{landing_path}")
     print(f"Project root for data/ and output/ paths: {module.WORKSPACE_ROOT}")
     if not (module.WORKSPACE_ROOT / "data").is_dir() and not (module.WORKSPACE_ROOT / "output").is_dir():
         print(
@@ -270,6 +314,24 @@ def cmd_serve(args: argparse.Namespace, extra: list[str]) -> int:
             "'narraters serve', or set NARRATERS_PROJECT_ROOT to that folder.",
             file=sys.stderr,
         )
+
+    if production:
+        # Production hosting: serve via Waitress (a real WSGI server) instead of
+        # Flask's single-threaded dev server. Intended to sit behind a Caddy
+        # reverse proxy that terminates TLS. See HOSTING.md and `init-service`.
+        try:
+            from waitress import serve as waitress_serve
+        except ImportError:
+            print(
+                "narraters: --production needs waitress. Install it with "
+                "'pip install \"narraters[deploy]\"'.",
+                file=sys.stderr,
+            )
+            return 2
+        print(f"narRaters (waitress) serving on http://{host}:{port} — proxy TLS in front of this.")
+        waitress_serve(module.app, host=host, port=port, threads=8)
+        return 0
+
     module.app.run(host=host, port=port, debug=debug, use_reloader=False)
     return 0
 
@@ -281,7 +343,7 @@ def _loopback_browser_host(host: str) -> str:
     return host
 
 
-def _open_browser_when_ready(host: str, port: int) -> None:
+def _open_browser_when_ready(host: str, port: int, path: str = "/pipeline-config") -> None:
     """Open the default browser to the local server, in a background thread."""
     import threading
     import time
@@ -289,13 +351,181 @@ def _open_browser_when_ready(host: str, port: int) -> None:
 
     def opener() -> None:
         time.sleep(1.0)
-        url = f"http://{_loopback_browser_host(host)}:{port}/pipeline-config"
+        url = f"http://{_loopback_browser_host(host)}:{port}{path}"
         try:
             webbrowser.open(url)
         except Exception:
             pass
 
     threading.Thread(target=opener, daemon=True).start()
+
+
+def _detect_narraters_bin() -> str:
+    """Best guess for the installed `narraters` console script (for ExecStart)."""
+    candidate = Path(sys.executable).with_name("narraters")
+    if candidate.exists():
+        return str(candidate)
+    import shutil
+
+    return shutil.which("narraters") or "narraters"
+
+
+def cmd_init_service(args: argparse.Namespace, extra: list[str]) -> int:
+    """Generate a systemd unit + Caddyfile for hosting narRaters on a VPS."""
+    import getpass
+
+    from narraters.deploy import DeployConfig, write_configs
+
+    workdir = Path(args.workdir).expanduser().resolve() if args.workdir else Path.cwd().resolve()
+    # Default the output directory to the workspace, not the current directory:
+    # init-service is typically run as a dedicated service user (e.g. via
+    # `sudo -u narraters`) whose cwd may be a directory it cannot write to.
+    # The workspace is owned by that user, so it is always writable.
+    output_dir = Path(args.output_dir).expanduser().resolve() if args.output_dir else workdir
+    user = args.user or getpass.getuser()
+    narraters_bin = args.narraters_bin or _detect_narraters_bin()
+
+    # Benchmark exchange dir: admins rsync inputs into unrated/ and pull results
+    # from rated/. Default it under the workspace so it sits next to data/output.
+    benchmark_dir = (
+        Path(args.benchmark_dir).expanduser().resolve()
+        if args.benchmark_dir
+        else workdir / "benchmark"
+    )
+    # Scaffold the workspace layout (owned by the service user, no sudo needed):
+    # data/ + output/ for the pipeline, and benchmark/{unrated,rated} for the
+    # text-matching workflow. Group ownership/permissions for cross-user rsync of
+    # benchmark/ are a documented sudo step in HOSTING.md ("Sync benchmark data"),
+    # kept out of here so init-service never touches system locations.
+    for d in (workdir / "data", workdir / "output",
+              benchmark_dir / "unrated", benchmark_dir / "rated"):
+        d.mkdir(parents=True, exist_ok=True)
+
+    config = DeployConfig(
+        domain=args.domain,
+        workdir=str(workdir),
+        user=user,
+        host=args.host,
+        port=args.port,
+        narraters_bin=narraters_bin,
+        benchmark_dir=str(benchmark_dir),
+    )
+    service_path, caddyfile_path = write_configs(config, output_dir)
+
+    print(f"Wrote {service_path}")
+    print(f"Wrote {caddyfile_path}")
+    print(f"Benchmark data dir: {benchmark_dir} (rsync inputs into unrated/, pull results from rated/)")
+    print()
+    print("Next steps (run on the VPS):")
+    print("  1. Install the systemd service:")
+    print(f"       sudo cp {service_path} /etc/systemd/system/narraters.service")
+    print("       sudo systemctl daemon-reload")
+    print("       sudo systemctl enable --now narraters")
+    print("       systemctl status narraters")
+    print("  2. Install the Caddy & the config (path varies by distro):")
+    print(f"       sudo cp {caddyfile_path} /etc/caddy/Caddyfile   # or import it from your main Caddyfile")
+    print("       sudo systemctl reload caddy")
+    print(f"  3. Point a DNS A record for {args.domain} at this server, then browse")
+    print(f"       https://{args.domain}/pipeline-config")
+    print()
+    print("⚠  narRaters' web UI can execute code, so protect it with app-level login:")
+    print("   running with `--production` (as the service does) enforces login.")
+    print(f"   Create at least one account first: sudo -u narraters {narraters_bin} users add <name>")
+    print("   See HOSTING.md for the full walkthrough.")
+    print()
+    print("To rate benchmark files, start the service with `serve --benchmark` and rsync")
+    print(f"  recall inputs into {benchmark_dir / 'unrated'} / pull rated results from {benchmark_dir / 'rated'}.")
+    print("  For cross-user rsync without sharing secrets, see HOSTING.md \"Sync benchmark data\".")
+    return 0
+
+
+def cmd_users(args: argparse.Namespace, extra: list[str]) -> int:
+    """Manage app-level login accounts (used by `narraters serve --production`).
+
+    The account named "admin" gets a web admin panel (/admin) instead of the
+    rating overview; create it with `narraters users add admin`.
+    """
+    import getpass
+
+    from narraters import accounts
+
+    action = args.users_action
+
+    if action == "list":
+        names = accounts.list_users()
+        if not names:
+            print("No accounts yet. Create one with: narraters users add <name>")
+        else:
+            for name in names:
+                print(name)
+        return 0
+
+    if action == "remove":
+        if not accounts.remove_user(args.username):
+            print(f"narraters: no such user: {args.username}", file=sys.stderr)
+            return 1
+        print(f"Removed user '{args.username}' ({accounts.users_file()})")
+        return 0
+
+    # Benchmark pass switching: which pass a rater is locked to in
+    # `narraters serve --benchmark`. Independent of login accounts so it also
+    # works for local (no-login) raters identified by their OS username.
+    if action in ("second-pass", "first-pass"):
+        pass_no = 2 if action == "second-pass" else 1
+        if not accounts.user_exists(args.username):
+            print(
+                f"Note: no login account named '{args.username}' exists; the "
+                f"setting applies to any rater using that name.",
+                file=sys.stderr,
+            )
+        if not accounts.set_benchmark_pass(args.username, pass_no):
+            print("narraters: failed to write benchmark passes file.", file=sys.stderr)
+            return 1
+        which = "second" if pass_no == 2 else "first"
+        print(f"Rater '{args.username}' is now locked to the {which} pass "
+              f"({accounts.passes_file()})")
+        return 0
+
+    # Usernames double as benchmark rated/ directory names + filename prefixes,
+    # so they must be filesystem/regex-safe. Reject unsafe names at creation so
+    # the stored account name always equals its sanitized form.
+    if action == "add" and not accounts.is_safe_username(args.username):
+        print(
+            f"narraters: invalid username {args.username!r}. Use only letters, "
+            f"numbers, or underscore (no spaces, dots, or slashes).",
+            file=sys.stderr,
+        )
+        return 1
+
+    # add / passwd both need a password prompt.
+    if action == "add" and accounts.user_exists(args.username):
+        print(f"narraters: user '{args.username}' already exists "
+              f"(use 'narraters users passwd {args.username}' to change the password).",
+              file=sys.stderr)
+        return 1
+    if action == "passwd" and not accounts.user_exists(args.username):
+        print(f"narraters: no such user: {args.username}", file=sys.stderr)
+        return 1
+
+    password = getpass.getpass("Password: ")
+    if not password.strip():
+        print("narraters: password cannot be empty.", file=sys.stderr)
+        return 1
+    if getpass.getpass("Confirm password: ") != password:
+        print("narraters: passwords did not match.", file=sys.stderr)
+        return 1
+
+    if action == "add":
+        ok = accounts.add_user(args.username, password)
+        verb = "Created"
+    else:  # passwd
+        ok = accounts.set_password(args.username, password)
+        verb = "Updated password for"
+    if not ok:
+        print("narraters: failed to write users file.", file=sys.stderr)
+        return 1
+    print(f"{verb} user '{args.username}' ({accounts.users_file()})")
+    return 0
 
 
 # ---------------------------------------------------------------------------
@@ -398,7 +628,62 @@ def build_parser() -> argparse.ArgumentParser:
     p_serve.add_argument("--port", type=int, default=None, help="Bind port (default: 5000).")
     p_serve.add_argument("--debug", action="store_true", help="Enable Flask debug mode.")
     p_serve.add_argument("--no-browser", action="store_true", help="Do not auto-open the browser on startup.")
+    p_serve.add_argument(
+        "--benchmark",
+        action="store_true",
+        help="Open the text-matching benchmark overview instead of the pipeline config. "
+        "Lists recall files under benchmark/unrated/ to rate; rated files are saved under "
+        "benchmark/rated/<username>/.",
+    )
+    p_serve.add_argument(
+        "--production",
+        action="store_true",
+        help="Serve via Waitress (production WSGI) instead of the Flask dev server. "
+        "Install with 'narraters[deploy]'. Intended to run behind a TLS-terminating "
+        "reverse proxy (see HOSTING.md).",
+    )
     p_serve.set_defaults(func=cmd_serve)
+
+    # init-service — generate systemd + Caddy config for VPS hosting
+    p_init = sub.add_parser(
+        "init-service",
+        help="Generate a systemd unit + Caddyfile for hosting narRaters on a VPS (see HOSTING.md).",
+    )
+    p_init.add_argument("--domain", required=True, help="Public domain name to serve (e.g. narraters.example.com).")
+    p_init.add_argument("--workdir", default=None, help="Workspace dir containing data/ and output/ (default: current directory).")
+    p_init.add_argument("--user", default=None, help="System user the service runs as (default: current login user).")
+    p_init.add_argument("--host", default="127.0.0.1", help="Loopback bind address for the app (default: 127.0.0.1).")
+    p_init.add_argument("--port", type=int, default=5000, help="Port the app binds to behind the proxy (default: 5000).")
+    p_init.add_argument("--narraters-bin", default=None, help="Path to the 'narraters' executable used in ExecStart (default: auto-detected next to the running interpreter).")
+    p_init.add_argument("--output-dir", default=None, help="Where to write narraters.service and Caddyfile (default: the --workdir).")
+    p_init.add_argument("--benchmark-dir", default=None, help="Benchmark data dir holding unrated/ (rsync in) and rated/ (rsync out), set as NARRATERS_BENCHMARK_DIR in the unit (default: <workdir>/benchmark).")
+    p_init.set_defaults(func=cmd_init_service)
+
+    # users — manage app-level login accounts
+    p_users = sub.add_parser(
+        "users",
+        help="Manage app-level login accounts (enforced by 'narraters serve --production').",
+    )
+    users_sub = p_users.add_subparsers(dest="users_action", metavar="<action>", required=True)
+    pu_add = users_sub.add_parser("add", help="Create a new account (prompts for a password).")
+    pu_add.add_argument("username", help="Username for the new account.")
+    pu_pw = users_sub.add_parser("passwd", help="Change an existing account's password.")
+    pu_pw.add_argument("username", help="Username whose password to change.")
+    pu_rm = users_sub.add_parser("remove", help="Delete an account.")
+    pu_rm.add_argument("username", help="Username to delete.")
+    users_sub.add_parser("list", help="List existing accounts.")
+    pu_p2 = users_sub.add_parser(
+        "second-pass",
+        help="Unlock the second (rating) pass for a rater in 'serve --benchmark'; "
+        "they then work only in the second pass.",
+    )
+    pu_p2.add_argument("username", help="Rater whose second pass to unlock.")
+    pu_p1 = users_sub.add_parser(
+        "first-pass",
+        help="Switch a rater back to the first (matching) pass in 'serve --benchmark' (the default).",
+    )
+    pu_p1.add_argument("username", help="Rater to switch back to the first pass.")
+    p_users.set_defaults(func=cmd_users)
 
     return parser
 
